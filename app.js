@@ -19,7 +19,11 @@ const auth = firebase.auth();
 const fs = firebase.firestore();
 fs.enablePersistence({ synchronizeTabs: true }).catch(() => { });   // text saves without signal and syncs later
 
-const $ = i => document.getElementById(i);
+const $ = i => document.getElementById(i) || { textContent: "", value: "", hidden: false, style: { setProperty() { } }, addEventListener() { }, querySelectorAll: () => [] };
+/* Any unexpected error shows on screen under the photos, so it can be screenshotted. */
+const say = t => { const e = document.getElementById("pmsg") || document.getElementById("msg"); if (e) e.textContent = t; };
+addEventListener("error", e => say("Something broke: " + (e.message || e.error)));
+addEventListener("unhandledrejection", e => say("Something broke: " + (e.reason && (e.reason.message || e.reason.code) || e.reason)));
 const QS = ["Weirdest animal we saw?", "Best view of the day?", "Most Australian thing that happened?", "What surprised us?", "Song of the day?", "Overheard quote?", "What would we do again?", "Biggest bit of luck?", "Smallest bug, biggest drama?", "One word for today?", "Best coffee so far?", "What did we nearly miss?", "Who did we meet?", "What made us laugh hardest?", "What's the sky doing?", "Hottest moment, in degrees?", "Something we'll miss at home?", "Thing we got wrong?", "Best sound of the day?", "Tomorrow we're excited for…", "If today were a postcard, the caption?"];
 const pad = n => String(n).padStart(2, "0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -127,7 +131,7 @@ function loadDay(s) {
   $("edate").value = s; photosDirty = false;
   const d = days[s] || {};
   photos = (d.photos || []).map(p => ({ ...p })); score = d.score || 0;
-  $("pmsg").textContent = "";
+  say("");
   $("place").value = d.place || ""; $("high").value = d.high || ""; $("bite").value = d.bite || ""; $("lol").value = d.lol || ""; $("qans").value = d.qans || "";
   $("qtext").textContent = d.q || question(s);
   const n = dayNum(s);
@@ -166,10 +170,10 @@ async function putFile(path, blob) {
 $("files").addEventListener("change", async e => {
   const files = [...e.target.files]; e.target.value = "";
   if (!files.length) return;
-  if (!navigator.onLine) { $("pmsg").textContent = "Photos need signal. Add them tonight; the words can go in now."; return; }
+  if (!navigator.onLine) { say("Photos need signal. Add them tonight; the words can go in now."); return; }
   const s = $("edate").value || today();
   let failed = 0;
-  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = ""; $("pmsg").textContent = "Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…");
+  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = ""; say("Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…"));
   for (const f of files) {
     try {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -178,11 +182,11 @@ $("files").addEventListener("change", async e => {
       const full = await putFile(path, f.type ? f : new Blob([f], { type: "image/jpeg" }));
       const prev = small ? await putFile(ppath, small) : full;
       photos.push({ full, prev, path, ppath: small ? ppath : path }); photosDirty = true;
-    } catch (err) { failed++; $("pmsg").textContent = "Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again.")); }
+    } catch (err) { failed++; say("Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again."))); }
     uploading--; drawThumbs();
   }
   $("save").disabled = false;
-  if (!failed) $("pmsg").textContent = "";
+  if (!failed) say("");
   if (photosDirty) save(true);   // photos are the precious bit: keep them straight away
 });
 
@@ -196,8 +200,8 @@ async function save(quiet) {
   days[s] = entry; photosDirty = false; drawStrip(); drawFeed(); $("save").textContent = "Update day";
   // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't make people wait with it.
   const online = navigator.onLine;
-  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; if (quiet) $("pmsg").textContent = online ? "Photos saved." : ""; }
-  catch (err) { const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again"); $("msg").textContent = m; if (quiet) $("pmsg").textContent = m; }
+  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; if (quiet) say(online ? "Photos saved." : ""); }
+  catch (err) { const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again"); $("msg").textContent = m; if (quiet) say(m); }
   busy = false; $("save").disabled = false;
 }
 $("save").addEventListener("click", () => save(false));
