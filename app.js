@@ -143,14 +143,14 @@ function loadDay(s) {
 $("edate").addEventListener("change", () => { if ($("edate").value) loadDay($("edate").value); });
 
 /* A smaller JPEG for the feed. Falls back to the original if the phone can't decode it. */
-async function preview(file, max = 1200) {
+async function preview(file, max = 1200, q = .82) {
   try {
     const url = URL.createObjectURL(file);
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
     const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    return await new Promise(ok => c.toBlob(ok, "image/jpeg", .82));
+    return await new Promise(ok => c.toBlob(ok, "image/jpeg", q));
   } catch (e) { return null; }
 }
 async function putFile(path, blob) {
@@ -179,7 +179,11 @@ $("files").addEventListener("change", async e => {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const path = `journal/${s}/${id}.jpg`, ppath = `journal/${s}/${id}-p.jpg`;
       const small = await preview(f);
-      const full = await putFile(path, f.type ? f : new Blob([f], { type: "image/jpeg" }));
+      // The original as a high-quality JPEG at up to 4032px (a normal iPhone photo's full size): huge 48MP, RAW and
+      // HEIC files become something both phones can show and the Storage rules accept. The untouched file is the fallback.
+      const big = await preview(f, 4032, .92);
+      const full = await putFile(path, big || (f.type ? f : new Blob([f], { type: "image/jpeg" })))
+        .catch(err => { throw new Error(err.message + " [" + (f.type || "no type") + ", " + Math.round(f.size / 1e5) / 10 + " MB]"); });
       const prev = small ? await putFile(ppath, small) : full;
       photos.push({ full, prev, path, ppath: small ? ppath : path }); photosDirty = true;
     } catch (err) { failed++; say("Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again."))); }
