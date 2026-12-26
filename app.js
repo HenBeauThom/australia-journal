@@ -127,6 +127,7 @@ function loadDay(s) {
   $("edate").value = s; photosDirty = false;
   const d = days[s] || {};
   photos = (d.photos || []).map(p => ({ ...p })); score = d.score || 0;
+  $("pmsg").textContent = "";
   $("place").value = d.place || ""; $("high").value = d.high || ""; $("bite").value = d.bite || ""; $("lol").value = d.lol || ""; $("qans").value = d.qans || "";
   $("qtext").textContent = d.q || question(s);
   const n = dayNum(s);
@@ -154,7 +155,10 @@ async function putFile(path, blob) {
   const res = await fetch(`${base}?uploadType=media&name=${encodeURIComponent(path)}`, {
     method: "POST", headers: { Authorization: "Firebase " + token, "Content-Type": blob.type || "image/jpeg" }, body: blob
   });
-  if (!res.ok) throw new Error(res.status === 403 ? "Storage said no. Check the storage rules have your email." : res.status === 404 ? "Storage isn't switched on in Firebase yet." : "Upload failed (" + res.status + ")");
+  if (!res.ok) {
+    let why = ""; try { why = (await res.json())?.error?.message || ""; } catch (e) { }
+    throw new Error((res.status === 403 ? "Storage said no: check your email is in the Storage rules." : res.status === 404 ? "Storage isn't switched on in Firebase yet." : "Upload failed.") + " (" + res.status + (why ? ": " + why : "") + ")");
+  }
   const meta = await res.json();
   const t = (meta.downloadTokens || "").split(",")[0];
   return `${base}/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(t)}`;
@@ -162,9 +166,10 @@ async function putFile(path, blob) {
 $("files").addEventListener("change", async e => {
   const files = [...e.target.files]; e.target.value = "";
   if (!files.length) return;
-  if (!navigator.onLine) { $("msg").textContent = "Photos need signal. Add them tonight; the words can go in now."; return; }
+  if (!navigator.onLine) { $("pmsg").textContent = "Photos need signal. Add them tonight; the words can go in now."; return; }
   const s = $("edate").value || today();
-  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = "";
+  let failed = 0;
+  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = ""; $("pmsg").textContent = "Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…");
   for (const f of files) {
     try {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -173,10 +178,11 @@ $("files").addEventListener("change", async e => {
       const full = await putFile(path, f.type ? f : new Blob([f], { type: "image/jpeg" }));
       const prev = small ? await putFile(ppath, small) : full;
       photos.push({ full, prev, path, ppath: small ? ppath : path }); photosDirty = true;
-    } catch (err) { $("msg").textContent = "One photo didn't upload: " + (err.message || "try again"); }
+    } catch (err) { failed++; $("pmsg").textContent = "Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again.")); }
     uploading--; drawThumbs();
   }
   $("save").disabled = false;
+  if (!failed) $("pmsg").textContent = "";
   if (photosDirty) save(true);   // photos are the precious bit: keep them straight away
 });
 
@@ -190,8 +196,8 @@ async function save(quiet) {
   days[s] = entry; photosDirty = false; drawStrip(); drawFeed(); $("save").textContent = "Update day";
   // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't make people wait with it.
   const online = navigator.onLine;
-  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; }
-  catch (err) { $("msg").textContent = err.code === "permission-denied" ? "This account isn't on the trip list yet." : "Didn't save: " + (err.message || "try again"); }
+  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; if (quiet) $("pmsg").textContent = online ? "Photos saved." : ""; }
+  catch (err) { const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again"); $("msg").textContent = m; if (quiet) $("pmsg").textContent = m; }
   busy = false; $("save").disabled = false;
 }
 $("save").addEventListener("click", () => save(false));
