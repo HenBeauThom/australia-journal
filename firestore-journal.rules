@@ -1,0 +1,18 @@
+    // ---- Australia journal. Paste this block INSIDE the existing
+    // "match /databases/{database}/documents { ... }" of the Sloth-fitness rules, just above its last "}".
+    // Don't replace the gym rules. Write each email in small letters.
+    function trip() {
+      return request.auth != null && request.auth.token.email in [
+        'you@example.com',
+        'eloise@example.com'
+      ];
+    }
+    match /journalMeta/{doc} {
+      allow read, write: if trip();
+    }
+    match /journalDays/{day} {
+      allow read, delete: if trip();
+      allow create, update: if trip() && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.date == day
+        && request.resource.data.photos is list && request.resource.data.photos.size() <= 30;
+    }

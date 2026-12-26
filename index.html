@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Australia</title>
+<meta name="description" content="Our three-week Australia trip, one line and a few photos a day.">
+<meta name="theme-color" content="#d2502a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Australia">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header>
+  <svg class="sun" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="22" fill="#fff"/><g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M50 4v12M50 84v12M4 50h12M84 50h12M17 17l9 9M74 74l9 9M17 83l9-9M74 26l9-9"/></g></svg>
+  <div class="wrap">
+    <h1>Australia</h1>
+    <p class="sub" id="sub">Three weeks, one line a day.</p>
+    <div class="strip" id="strip" aria-label="Days of the trip"></div>
+    <div class="legend"><span>Day 1</span><span id="filled">0 days logged</span><span id="lastday">Day 21</span></div>
+    <div class="setup" id="setup" hidden>
+      <label>Trip starts <input type="date" id="start"></label>
+      <label>Days <input type="number" id="len" min="1" max="60" value="21" inputmode="numeric"></label>
+    </div>
+  </div>
+</header>
+
+<section class="wrap login" id="login" hidden>
+  <h2>Sign in</h2>
+  <p class="mut">Use the same email and password as Sloth-fitness. New here? Tap "Create account".</p>
+  <form id="loginform">
+    <label class="f"><span>Email</span><input type="email" id="email" autocomplete="username" required></label>
+    <label class="f"><span>Password</span><input type="password" id="pw" autocomplete="current-password" required minlength="6"></label>
+    <div class="actions">
+      <button class="save" type="submit">Sign in</button>
+      <button class="ghost" type="button" id="make">Create account</button>
+    </div>
+    <p class="msg" id="loginmsg" role="status"></p>
+  </form>
+</section>
+
+<section class="entry wrap" id="editor" hidden>
+  <h2 id="ehead">Today</h2>
+  <p class="when"><label>Logging for <input type="date" id="edate" class="datepick"></label></p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="files" accept="image/*" multiple>
+    Add photos
+    <small>Tap to pick a few. Best three or four is plenty.</small>
+  </label>
+  <div class="thumbs" id="thumbs"></div>
+
+  <label class="f"><span>Where were we?</span><input id="place" placeholder="Bondi to Coogee walk" autocomplete="off"></label>
+  <label class="f"><span>Highlight of the day</span><textarea id="high" rows="2" placeholder="One line. That's all."></textarea></label>
+  <div class="row">
+    <label class="f"><span>Best thing we ate</span><input id="bite" autocomplete="off"></label>
+    <label class="f"><span>Funniest moment</span><input id="lol" autocomplete="off"></label>
+  </div>
+  <label class="f"><span class="q" id="qtext">Random question</span><input id="qans" autocomplete="off" placeholder="Optional"></label>
+  <div class="f"><span>Day score</span><div class="score" id="score" role="group" aria-label="Day score out of 5"></div></div>
+
+  <div class="actions"><button class="save" id="save">Save day</button><span class="msg" id="msg" role="status"></span></div>
+</section>
+
+<section class="feed wrap" id="feedwrap" hidden>
+  <h2>The trip so far</h2>
+  <div id="feed"><p class="empty">Loading your days…</p></div>
+  <p class="foot"><span id="who"></span> · <button class="link" id="setbtn">Trip dates</button> · <button class="link" id="out">Sign out</button></p>
+</section>
+
+<div class="lb" id="lb" role="dialog" aria-label="Photo"><img id="lbimg" alt=""><button id="lbx" aria-label="Close">×</button></div>
+
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

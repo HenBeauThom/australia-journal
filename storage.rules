@@ -1,0 +1,17 @@
+rules_version = '2';
+// Paste this whole file into Firebase > Storage > Rules. Write each email in small letters.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function trip() {
+      return request.auth != null && request.auth.token.email in [
+        'you@example.com',
+        'eloise@example.com'
+      ];
+    }
+    match /journal/{day}/{file} {
+      allow read, delete: if trip();
+      allow create: if trip() && request.resource.size < 40 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

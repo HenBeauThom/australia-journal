@@ -1,0 +1,228 @@
+"use strict";
+/* Australia trip journal. Plain JavaScript, no build step.
+
+   Firestore (shared by everyone on the allow list in firestore.rules):
+     journalMeta/trip        {start: "YYYY-MM-DD", len: 21}
+     journalDays/{date}      {date, place, high, bite, lol, q, qans, score, photos: [{full, prev, path, ppath}], by, updated}
+   Storage:
+     journal/{date}/{id}.jpg       the photo as taken
+     journal/{date}/{id}-p.jpg     a 1200px copy for the feed, so scrolling doesn't eat mobile data
+
+   Photos go up through Storage's REST endpoint, which is what the Firebase library itself calls, so there is no
+   storage library to vendor. Settings below only name the project (the same one as Sloth-fitness); the rules decide access. */
+const FIREBASE = {
+  apiKey: "AIzaSyABJk8aMxNyeXG6stWi_052ReSwNago4b0", projectId: "training-log-eed5f",
+  storageBucket: "training-log-eed5f.firebasestorage.app", messagingSenderId: "538650037241", appId: "1:538650037241:web:a7e0c6af3b446e23dfcb28"
+};
+firebase.initializeApp(FIREBASE);
+const auth = firebase.auth();
+const fs = firebase.firestore();
+fs.enablePersistence({ synchronizeTabs: true }).catch(() => { });   // text saves without signal and syncs later
+
+const $ = i => document.getElementById(i);
+const QS = ["Weirdest animal we saw?", "Best view of the day?", "Most Australian thing that happened?", "What surprised us?", "Song of the day?", "Overheard quote?", "What would we do again?", "Biggest bit of luck?", "Smallest bug, biggest drama?", "One word for today?", "Best coffee so far?", "What did we nearly miss?", "Who did we meet?", "What made us laugh hardest?", "What's the sky doing?", "Hottest moment, in degrees?", "Something we'll miss at home?", "Thing we got wrong?", "Best sound of the day?", "Tomorrow we're excited for…", "If today were a postcard, the caption?"];
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const today = () => iso(new Date());
+const fmt = s => parse(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const okUrl = u => typeof u === "string" && u.startsWith("https://firebasestorage.googleapis.com/") ? u : "";
+
+let trip = { start: "", len: 21 }, days = {}, photos = [], score = 0, busy = false, uploading = 0, unsub = [];
+try { const t = JSON.parse(localStorage.getItem("aus.trip")); if (t && t.len) trip = t; } catch (e) { }
+
+const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864e5) + 1 : null;
+const question = s => { const n = dayNum(s); const k = n && n > 0 ? n - 1 : parse(s).getDate(); return QS[((k % QS.length) + QS.length) % QS.length]; };
+const firstName = () => { const u = auth.currentUser; return u ? (u.email || "").split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
+
+/* ---------- signing in ---------- */
+const AUTH_MSG = {
+  "auth/invalid-credential": "Email or password doesn't match", "auth/wrong-password": "Email or password doesn't match", "auth/user-not-found": "No account with that email yet. Tap Create account.",
+  "auth/email-already-in-use": "That email already has an account. Tap Sign in.", "auth/invalid-email": "Check the email address", "auth/weak-password": "Choose a longer password",
+  "auth/network-request-failed": "No signal. Try again when you're connected.", "auth/too-many-requests": "Too many tries. Wait a minute and try again."
+};
+async function enter(make) {
+  const m = $("email").value.trim(), pw = $("pw").value;
+  if (!m || pw.length < 6) { $("loginmsg").textContent = "Enter your email and a password of 6+ characters"; return; }
+  $("loginmsg").textContent = make ? "Creating your account…" : "Signing in…";
+  try { await auth[make ? "createUserWithEmailAndPassword" : "signInWithEmailAndPassword"](m, pw); $("pw").value = ""; }
+  catch (e) { $("loginmsg").textContent = AUTH_MSG[e.code] || e.message; }
+}
+$("loginform").addEventListener("submit", e => { e.preventDefault(); enter(false); });
+$("make").addEventListener("click", () => enter(true));
+$("out").addEventListener("click", () => auth.signOut());
+
+auth.onAuthStateChanged(u => {
+  unsub.forEach(f => f()); unsub = [];
+  $("login").hidden = !!u; $("editor").hidden = !u; $("feedwrap").hidden = !u;
+  if (!u) { days = {}; drawStrip(); return; }
+  $("who").textContent = "Signed in as " + u.email;
+  loadDay(today()); drawStrip(); listen();
+});
+
+/* ---------- live data ---------- */
+function denied(e) {
+  $("feed").innerHTML = e && e.code === "permission-denied"
+    ? `<p class="empty">This account isn't on the trip list yet. Add its email to the journal rules in Firebase.</p>`
+    : `<p class="empty">Couldn't load your days. ${esc(e && e.message || "Try again when you have signal.")}</p>`;
+}
+function listen() {
+  unsub.push(fs.doc("journalMeta/trip").onSnapshot(s => {
+    if (!s.exists) { if (!trip.start) $("setup").hidden = false; return; }
+    const t = s.data(); trip = { start: t.start || "", len: t.len || 21 };
+    try { localStorage.setItem("aus.trip", JSON.stringify(trip)); } catch (e) { }
+    $("start").value = trip.start; $("len").value = trip.len; if (!trip.start) $("setup").hidden = false;
+    drawStrip(); drawFeed(); if (!busy && !uploading && !editing()) loadDay($("edate").value || today());
+  }, () => { }));
+  unsub.push(fs.collection("journalDays").onSnapshot(snap => {
+    const fresh = {}; snap.forEach(d => { const v = d.data(); if (v && v.date) fresh[v.date] = v; });
+    const cur = $("edate").value, changed = JSON.stringify(fresh[cur]) !== JSON.stringify(days[cur]);
+    days = fresh; drawStrip(); drawFeed();
+    if (changed && !busy && !uploading && !editing()) loadDay(cur);   // the other phone saved this day
+  }, denied));
+}
+const editing = () => !!document.activeElement?.closest?.("#editor") || photosDirty;
+let photosDirty = false;
+
+/* ---------- header strip ---------- */
+function drawStrip() {
+  const n = Math.max(1, Math.min(60, +trip.len || 21)), t = today();
+  $("strip").style.setProperty("--n", n); $("lastday").textContent = "Day " + n;
+  let h = "";
+  for (let i = 0; i < n; i++) {
+    let s = null; if (trip.start) { const d = parse(trip.start); d.setDate(d.getDate() + i); s = iso(d); }
+    const done = s && days[s];
+    h += `<button type="button" class="${done ? "done" : ""} ${s === t ? "today" : ""}" ${s ? `data-d="${s}"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${done ? ", logged" : ""}"></button>`;
+  }
+  $("strip").innerHTML = h;
+  const logged = Object.keys(days).length;
+  $("filled").textContent = logged + (logged === 1 ? " day" : " days") + " logged";
+  const tn = dayNum(t);
+  $("sub").textContent = !trip.start ? "Set your start date below and you're ready to go." : tn < 1 ? `${1 - tn} ${1 - tn === 1 ? "day" : "days"} to go. Bags packed?` : tn > n ? "Home again. Here's the whole thing." : `Day ${tn} of ${n}. One line, a few photos, done.`;
+}
+$("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && auth.currentUser) { loadDay(d); $("editor").scrollIntoView({ behavior: "smooth" }); } });
+$("setbtn").addEventListener("click", () => { $("setup").hidden = !$("setup").hidden; if (!$("setup").hidden) scrollTo({ top: 0, behavior: "smooth" }); });
+function saveTrip() {
+  trip = { start: $("start").value || "", len: Math.max(1, Math.min(60, +$("len").value || 21)) };
+  try { localStorage.setItem("aus.trip", JSON.stringify(trip)); } catch (e) { }
+  drawStrip(); drawFeed(); loadDay($("edate").value || today());
+  fs.doc("journalMeta/trip").set(trip).catch(() => { });
+}
+$("start").addEventListener("change", saveTrip);
+$("len").addEventListener("change", saveTrip);
+
+/* ---------- editor ---------- */
+$("score").innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join("");
+const drawScore = () => $("score").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.n === score)));
+$("score").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; score = +b.dataset.n === score ? 0 : +b.dataset.n; drawScore(); });
+
+function drawThumbs() {
+  $("thumbs").innerHTML = photos.map((p, i) => `<div><img src="${esc(okUrl(p.prev) || okUrl(p.full))}" alt=""><button type="button" data-i="${i}" aria-label="Remove photo">×</button></div>`).join("")
+    + Array.from({ length: uploading }, () => `<div class="up">Uploading…</div>`).join("");
+}
+$("thumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; photos.splice(+b.dataset.i, 1); photosDirty = true; drawThumbs(); $("msg").textContent = "Tap Save to keep the change."; });
+
+function loadDay(s) {
+  $("edate").value = s; photosDirty = false;
+  const d = days[s] || {};
+  photos = (d.photos || []).map(p => ({ ...p })); score = d.score || 0;
+  $("place").value = d.place || ""; $("high").value = d.high || ""; $("bite").value = d.bite || ""; $("lol").value = d.lol || ""; $("qans").value = d.qans || "";
+  $("qtext").textContent = d.q || question(s);
+  const n = dayNum(s);
+  $("ehead").textContent = s === today() ? "Today" : (n && n > 0 ? "Day " + n : fmt(s));
+  $("save").textContent = days[s] ? "Update day" : "Save day";
+  $("msg").textContent = "";
+  drawThumbs(); drawScore();
+}
+$("edate").addEventListener("change", () => { if ($("edate").value) loadDay($("edate").value); });
+
+/* A smaller JPEG for the feed. Falls back to the original if the phone can't decode it. */
+async function preview(file, max = 1200) {
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    return await new Promise(ok => c.toBlob(ok, "image/jpeg", .82));
+  } catch (e) { return null; }
+}
+async function putFile(path, blob) {
+  const token = await auth.currentUser.getIdToken();
+  const base = `https://firebasestorage.googleapis.com/v0/b/${FIREBASE.storageBucket}/o`;
+  const res = await fetch(`${base}?uploadType=media&name=${encodeURIComponent(path)}`, {
+    method: "POST", headers: { Authorization: "Firebase " + token, "Content-Type": blob.type || "image/jpeg" }, body: blob
+  });
+  if (!res.ok) throw new Error(res.status === 403 ? "Storage said no. Check the storage rules have your email." : res.status === 404 ? "Storage isn't switched on in Firebase yet." : "Upload failed (" + res.status + ")");
+  const meta = await res.json();
+  const t = (meta.downloadTokens || "").split(",")[0];
+  return `${base}/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(t)}`;
+}
+$("files").addEventListener("change", async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  if (!navigator.onLine) { $("msg").textContent = "Photos need signal. Add them tonight; the words can go in now."; return; }
+  const s = $("edate").value || today();
+  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = "";
+  for (const f of files) {
+    try {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const path = `journal/${s}/${id}.jpg`, ppath = `journal/${s}/${id}-p.jpg`;
+      const small = await preview(f);
+      const full = await putFile(path, f.type ? f : new Blob([f], { type: "image/jpeg" }));
+      const prev = small ? await putFile(ppath, small) : full;
+      photos.push({ full, prev, path, ppath: small ? ppath : path }); photosDirty = true;
+    } catch (err) { $("msg").textContent = "One photo didn't upload: " + (err.message || "try again"); }
+    uploading--; drawThumbs();
+  }
+  $("save").disabled = false;
+  if (photosDirty) save(true);   // photos are the precious bit: keep them straight away
+});
+
+async function save(quiet) {
+  if (busy) return;
+  const s = $("edate").value || today();
+  const entry = { date: s, place: $("place").value.trim(), high: $("high").value.trim(), bite: $("bite").value.trim(), lol: $("lol").value.trim(), q: $("qtext").textContent, qans: $("qans").value.trim(), score, photos, by: firstName(), updated: Date.now() };
+  if (!entry.photos.length && !entry.place && !entry.high && !entry.bite && !entry.lol && !entry.qans && !score) { $("msg").textContent = "Add a photo or a line first."; return; }
+  busy = true; $("save").disabled = true; if (!quiet) $("msg").textContent = "Saving…";
+  const p = fs.doc("journalDays/" + s).set(entry);
+  days[s] = entry; photosDirty = false; drawStrip(); drawFeed(); $("save").textContent = "Update day";
+  // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't make people wait with it.
+  const online = navigator.onLine;
+  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; }
+  catch (err) { $("msg").textContent = err.code === "permission-denied" ? "This account isn't on the trip list yet." : "Didn't save: " + (err.message || "try again"); }
+  busy = false; $("save").disabled = false;
+}
+$("save").addEventListener("click", () => save(false));
+
+/* ---------- feed ---------- */
+function drawFeed() {
+  const list = Object.values(days).sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) { $("feed").innerHTML = `<p class="empty">Nothing yet. Your first day will show up here.</p>`; return; }
+  $("feed").innerHTML = list.map(d => {
+    const n = dayNum(d.date), ph = (d.photos || []).filter(p => okUrl(p.prev) || okUrl(p.full));
+    const facts = [["Best bite", d.bite], ["Funniest bit", d.lol], [d.q, d.qans]].filter(f => f[1]);
+    return `<article class="card">
+      ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : ""}
+      <div class="body">
+        <div class="top"><span class="day">${n && n > 0 ? "Day " + n + " · " : ""}${esc(fmt(d.date))}</span>${d.score ? `<span class="dots" aria-label="Scored ${+d.score} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= d.score ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
+        ${d.place ? `<h3>${esc(d.place)}</h3>` : ""}
+        ${d.high ? `<p class="hl">${esc(d.high)}</p>` : ""}
+        ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join("")}</dl>` : ""}
+        <button type="button" class="edit" data-d="${esc(d.date)}">Edit</button> ${d.by ? `<span class="by">Last saved by ${esc(d.by)}</span>` : ""}
+      </div></article>`;
+  }).join("");
+}
+$("feed").addEventListener("click", e => {
+  const b = e.target.closest(".edit");
+  if (b) { loadDay(b.dataset.d); $("editor").scrollIntoView({ behavior: "smooth" }); return; }
+  const im = e.target.closest(".pics img");
+  if (im) { $("lbimg").src = im.dataset.full || im.src; $("lb").classList.add("open"); $("lbx").focus(); }
+});
+const closeLb = () => { $("lb").classList.remove("open"); $("lbimg").removeAttribute("src"); };
+$("lbx").addEventListener("click", closeLb);
+$("lb").addEventListener("click", e => { if (e.target === $("lb")) closeLb(); });
+addEventListener("keydown", e => { if (e.key === "Escape") closeLb(); });
+
+drawStrip();
