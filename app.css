@@ -55,6 +55,7 @@ header h1{font-size:clamp(38px,10vw,52px);letter-spacing:-.02em}
 .save:disabled{opacity:.5}
 .ghost{background:none;border:1.5px solid var(--line);border-radius:999px;padding:0 20px;min-height:50px;font-weight:700}
 .msg{font-size:14px;color:var(--soft)}
+.autosave{margin:14px 0 0}
 
 .feed{padding-block:28px calc(40px + env(safe-area-inset-bottom))}
 .feed>h2{font-size:24px;margin-bottom:14px}

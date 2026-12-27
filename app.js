@@ -86,8 +86,7 @@ function listen() {
     if (changed && !busy && !uploading && !editing()) loadDay(cur);   // the other phone saved this day
   }, denied));
 }
-const editing = () => !!document.activeElement?.closest?.("#editor") || photosDirty;
-let photosDirty = false;
+const editing = () => !!document.activeElement?.closest?.("#editor") || Object.keys(pending).length > 0;
 
 /* ---------- header strip ---------- */
 function drawStrip() {
@@ -119,16 +118,16 @@ $("len").addEventListener("change", saveTrip);
 /* ---------- editor ---------- */
 $("score").innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join("");
 const drawScore = () => $("score").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.n === score)));
-$("score").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; score = +b.dataset.n === score ? 0 : +b.dataset.n; drawScore(); });
+$("score").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; score = +b.dataset.n === score ? 0 : +b.dataset.n; drawScore(); queue({ score }, true); });
 
 function drawThumbs() {
   $("thumbs").innerHTML = photos.map((p, i) => `<div><img src="${esc(okUrl(p.prev) || okUrl(p.full))}" alt=""><button type="button" data-i="${i}" aria-label="Remove photo">×</button></div>`).join("")
     + Array.from({ length: uploading }, () => `<div class="up">Uploading…</div>`).join("");
 }
-$("thumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; photos.splice(+b.dataset.i, 1); photosDirty = true; drawThumbs(); $("msg").textContent = "Tap Save to keep the change."; });
+$("thumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; photos.splice(+b.dataset.i, 1); drawThumbs(); queue({ photos: photos.map(p => ({ ...p })) }, true); });
 
 function loadDay(s) {
-  $("edate").value = s; photosDirty = false;
+  $("edate").value = s;
   const d = days[s] || {};
   photos = (d.photos || []).map(p => ({ ...p })); score = d.score || 0;
   say("");
@@ -136,11 +135,10 @@ function loadDay(s) {
   $("qtext").textContent = d.q || question(s);
   const n = dayNum(s);
   $("ehead").textContent = s === today() ? "Today" : (n && n > 0 ? "Day " + n : fmt(s));
-  $("save").textContent = days[s] ? "Update day" : "Save day";
-  $("msg").textContent = "";
+  $("msg").textContent = days[s] ? "Saves as you type." : "Saves as you type. Start anywhere.";
   drawThumbs(); drawScore();
 }
-$("edate").addEventListener("change", () => { if ($("edate").value) loadDay($("edate").value); });
+$("edate").addEventListener("change", () => { flush(); if ($("edate").value) loadDay($("edate").value); });
 
 /* A smaller JPEG for the feed. Falls back to the original if the phone can't decode it. */
 async function preview(file, max = 1200, q = .82) {
@@ -172,8 +170,8 @@ $("files").addEventListener("change", async e => {
   if (!files.length) return;
   if (!navigator.onLine) { say("Photos need signal. Add them tonight; the words can go in now."); return; }
   const s = $("edate").value || today();
-  let failed = 0;
-  uploading += files.length; drawThumbs(); $("save").disabled = true; $("msg").textContent = ""; say("Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…"));
+  let failed = 0, added = 0;
+  uploading += files.length; drawThumbs(); say("Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…"));
   for (const f of files) {
     try {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -185,30 +183,60 @@ $("files").addEventListener("change", async e => {
       const full = await putFile(path, big || (f.type ? f : new Blob([f], { type: "image/jpeg" })))
         .catch(err => { throw new Error(err.message + " [" + (f.type || "no type") + ", " + Math.round(f.size / 1e5) / 10 + " MB]"); });
       const prev = small ? await putFile(ppath, small) : full;
-      photos.push({ full, prev, path, ppath: small ? ppath : path }); photosDirty = true;
+      photos.push({ full, prev, path, ppath: small ? ppath : path }); added++;
     } catch (err) { failed++; say("Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again."))); }
     uploading--; drawThumbs();
   }
-  $("save").disabled = false;
   if (!failed) say("");
-  if (photosDirty) save(true);   // photos are the precious bit: keep them straight away
+  if (added && ($("edate").value || today()) === s) queue({ photos: photos.map(p => ({ ...p })) }, true);   // photos are the precious bit: keep them straight away
 });
 
-async function save(quiet) {
-  if (busy) return;
+/* Saving as you go. Each change waits for a second of quiet, then only the boxes that changed are written, merged
+   into the day, so two phones editing different boxes of the same day don't overwrite each other. A day's first write
+   carries every field, because the rules want date and photos on every day. */
+let pending = {}, pendDate = "", saveTimer = 0, saving = Promise.resolve();
+function queue(fields, now) {
   const s = $("edate").value || today();
-  const entry = { date: s, place: $("place").value.trim(), high: $("high").value.trim(), bite: $("bite").value.trim(), lol: $("lol").value.trim(), q: $("qtext").textContent, qans: $("qans").value.trim(), score, photos, by: firstName(), updated: Date.now() };
-  if (!entry.photos.length && !entry.place && !entry.high && !entry.bite && !entry.lol && !entry.qans && !score) { $("msg").textContent = "Add a photo or a line first."; return; }
-  busy = true; $("save").disabled = true; if (!quiet) $("msg").textContent = "Saving…";
-  const p = fs.doc("journalDays/" + s).set(entry);
-  days[s] = entry; photosDirty = false; drawStrip(); drawFeed(); $("save").textContent = "Update day";
-  // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't make people wait with it.
-  const online = navigator.onLine;
-  try { if (online) await p; $("msg").textContent = online ? (quiet ? "Photos saved." : "Saved. See you tomorrow.") : "Saved on this phone. It'll sync when you get signal."; if (quiet) say(online ? "Photos saved." : ""); }
-  catch (err) { const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again"); $("msg").textContent = m; if (quiet) say(m); }
-  busy = false; $("save").disabled = false;
+  if (pendDate && pendDate !== s) flush();
+  pendDate = s; Object.assign(pending, fields);
+  $("msg").textContent = "Saving…";
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, now ? 0 : 1000);
 }
-$("save").addEventListener("click", () => save(false));
+function flush() {
+  clearTimeout(saveTimer);
+  if (!pendDate || !Object.keys(pending).length) return saving;
+  const s = pendDate, fields = pending; pending = {}; pendDate = "";
+  saving = saving.then(() => write(s, fields));
+  return saving;
+}
+async function write(s, fields) {
+  const had = days[s], stamp = { by: firstName(), updated: Date.now() };
+  let data;
+  if (had) data = { ...fields, ...stamp };
+  else {
+    data = { date: s, place: "", high: "", bite: "", lol: "", q: question(s), qans: "", score: 0, photos: [], ...fields, ...stamp };
+    if (!data.photos.length && !data.place && !data.high && !data.bite && !data.lol && !data.qans && !data.score) { $("msg").textContent = "Saves as you type."; return; }
+  }
+  busy = true;
+  const p = fs.doc("journalDays/" + s).set(data, { merge: true });
+  days[s] = { ...(had || {}), ...data }; drawStrip(); drawFeed();
+  // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't wait with it.
+  const online = navigator.onLine;
+  try {
+    if (online) await p;
+    if (!Object.keys(pending).length) $("msg").textContent = online ? "Saved" : "Saved on this phone. It'll sync when you get signal.";
+    if (fields.photos) say(online ? "Photos saved." : "");
+  } catch (err) {
+    const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again");
+    $("msg").textContent = m; if (fields.photos) say(m);
+  }
+  busy = false;
+}
+const TEXT = ["place", "high", "bite", "lol", "qans"];
+$("editor").addEventListener("input", e => { if (TEXT.includes(e.target.id)) queue({ [e.target.id]: e.target.value.trim() }); });
+$("editor").addEventListener("focusout", e => { if (TEXT.includes(e.target.id)) flush(); });
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+addEventListener("pagehide", () => flush());
 
 /* ---------- feed ---------- */
 function drawFeed() {
