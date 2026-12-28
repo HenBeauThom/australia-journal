@@ -1,9 +1,14 @@
 /* Headings: Righteous, a free stand-in for Vole (paid, by Mojomox). To switch to a licensed Vole, change the first src. */
 @font-face{font-family:Display;src:url(fonts/righteous.woff2) format("woff2");font-display:swap}
+/* The lettering on the stamps themselves. */
+@font-face{font-family:Stamp;src:url(fonts/castoro-titling.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Outfit;src:url(fonts/outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light dark;
 --macadamia:#f1e6db;--wattle:#ebab36;--cheeto:#ba7021;--banksia:#f0aba6;--waratah:#821c28;--hillgrove:#87a6bd;--olive:#757d2b;--gum:#26332e;
 --bg:var(--macadamia);--ink:var(--gum);--soft:#56605a;--accent:var(--waratah);--edge:var(--cheeto);--dot:var(--olive);--card:#fbf6f0;--line:#d9c8b6;--field:#fbf6f0;
+--paper:#fffaf2;--stamp:Stamp,Georgia,serif;
+/* Perforated edges: a strip of half-circle bites along each side, then a solid middle. "round" fits a whole number of bites to any size. */
+--perf:radial-gradient(circle 3px at 50% 0,#0000 92%,#000) top/11px 3.5px round no-repeat,radial-gradient(circle 3px at 50% 100%,#0000 92%,#000) bottom/11px 3.5px round no-repeat,radial-gradient(circle 3px at 0 50%,#0000 92%,#000) left/3.5px 11px no-repeat round,radial-gradient(circle 3px at 100% 50%,#0000 92%,#000) right/3.5px 11px no-repeat round,linear-gradient(#000 0 0) center/calc(100% - 6px) calc(100% - 6px) no-repeat;
 --display:Display,Outfit,sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:var(--gum);--ink:var(--macadamia);--soft:#c3c4b8;--accent:var(--wattle);--edge:var(--wattle);--dot:var(--wattle);--card:#304039;--line:#4b5c54;--field:#304039}}
 *{box-sizing:border-box;min-width:0}
@@ -18,22 +23,29 @@ button{cursor:pointer}
 .mut{color:var(--soft)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-header{background:var(--waratah);color:var(--macadamia);padding:calc(24px + env(safe-area-inset-top)) 0 16px;position:relative;z-index:2;overflow:hidden}
-header .sun{position:absolute;right:-36px;top:-36px;width:132px;height:132px}
-header h1{font-size:clamp(38px,10vw,52px);letter-spacing:0}
-.sub{margin:6px 0 16px;font-weight:600;opacity:.92}
-.strip{position:relative;display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:4px 16px;scrollbar-width:none;overscroll-behavior-x:contain}
+/* Ground and lettering colour of each day's stamp, in the same order as STAMPS in app.js. */
+.g0{--g:#3f6480;--t:#fffaf2}.g1{--g:var(--gum);--t:#fffaf2}.g2{--g:var(--hillgrove);--t:var(--gum)}.g3{--g:var(--banksia);--t:var(--gum)}.g4{--g:#666e22;--t:#fffaf2}.g5{--g:#a05d18;--t:#fffaf2}.g6{--g:#c3c765;--t:var(--gum)}
+
+header{background:var(--waratah);color:var(--macadamia);padding:calc(18px + env(safe-area-inset-top)) 0 0;position:relative;z-index:2;overflow:hidden}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:radial-gradient(circle 4px at 50% 100%,var(--bg) 92%,#0000) bottom/14px 4px round no-repeat}
+header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spacing:.02em;text-transform:uppercase;text-align:center;line-height:1}
+.sub{margin:4px 0 2px;font-weight:600;text-align:center;font-size:15px}
+.scene{display:block;width:100%;max-width:520px;margin:0 auto -1px}
+.album{background:var(--gum);padding:8px 0 14px}
+/* The strip is an album page: empty slots until a day is logged, then its stamp is stuck in. */
+.strip{position:relative;display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:8px 16px 4px;scrollbar-width:none;overscroll-behavior-x:contain}
 .strip::-webkit-scrollbar{display:none}
-.strip button{flex:none;width:48px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:12px;background:#651420;color:var(--macadamia);padding:0;line-height:1}
+.strip button{flex:none;width:50px;height:62px;border:0;padding:5px;background:#46554e;color:var(--macadamia);-webkit-mask:var(--perf);mask:var(--perf);transition:transform .15s}
+.strip span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:100%;background:var(--gum);line-height:1}
 .strip small{font-size:12px;font-weight:600}
-.strip b{font:400 20px/1 var(--display)}
-.strip i{width:7px;height:7px;border-radius:50%}
-.strip .done i{background:var(--wattle)}
-.strip .today{box-shadow:inset 0 0 0 2px var(--wattle)}
-.strip [aria-current]{background:var(--wattle);color:var(--gum)}
-.strip .done[aria-current] i{background:var(--gum)}
-.strip :focus-visible{outline-color:var(--macadamia)}
-.legend{font-size:13px;margin-top:4px;opacity:.9}
+.strip b{font:400 21px/1 var(--stamp)}
+.strip .done{background:var(--paper)}
+.strip .done span{background:var(--g);color:var(--t)}
+.strip .today:not(.done){background:var(--macadamia)}
+.strip [aria-current],.strip .today[aria-current]{background:var(--wattle);transform:translateY(-5px)}
+.strip [aria-current]:not(.done) span{background:var(--wattle);color:var(--gum)}
+.strip :focus-visible{outline:2px solid var(--waratah);outline-offset:-5px}
+.legend{font-size:13px;margin-top:2px;opacity:.9}
 .setup{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
 .setup input{background:var(--macadamia);color:var(--gum);color-scheme:light;border:0;border-radius:8px;padding:8px 10px;min-height:44px}
 .setup label{display:flex;gap:6px;align-items:center}
@@ -55,15 +67,28 @@ header h1{font-size:clamp(38px,10vw,52px);letter-spacing:0}
 .which input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 .which:focus-within{outline:3px solid var(--hillgrove)}
 .totoday{flex:none;border:0;border-radius:999px;background:var(--banksia);color:var(--gum);font-weight:800;font-size:14px;padding:0 14px;min-height:44px}
-.drop{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:150px;border:2px dashed var(--edge);border-radius:16px;background:var(--field);text-align:center;padding:16px;font:400 20px/1.3 var(--display);color:var(--accent);cursor:pointer}
-.drop small{font:400 14px/1.4 Outfit,sans-serif;color:var(--soft)}
+/* Perforated paper. ::after is the paper, ::before the same shape a touch lower as its shadow. */
+.drop,.card,.trio span{position:relative;isolation:isolate}
+.drop::before,.drop::after,.card::before,.card::after,.trio span::before,.trio span::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper);-webkit-mask:var(--perf);mask:var(--perf)}
+.drop::before,.card::before,.trio span::before{background:#0000003d;transform:translate(1px,2px)}
+.drop{display:block;padding:10px;cursor:pointer}
+.ground{display:block;background:var(--g);color:var(--t)}
+.drop .ground{display:flex;align-items:center;gap:14px;padding-right:14px;overflow:hidden}
+.drop img{flex:none;width:46%;max-width:210px;aspect-ratio:4/3;object-fit:cover}
+.say{font:400 22px/1.2 var(--display)}
+.drop small{display:block;margin-top:4px;font:400 14px/1.35 Outfit,sans-serif}
+.drop:focus-within{outline:3px solid var(--hillgrove);outline-offset:2px}
+.trio{display:flex;gap:10px;margin-bottom:20px}
+.trio span{flex:1;padding:7px}
+.trio img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--g)}
+.trio span:nth-child(odd){transform:rotate(-2deg)}.trio span:nth-child(2){transform:rotate(1.5deg)}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin-top:8px}
 .thumbs:empty{display:none}
-.thumbs div{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line)}
+.thumbs div{position:relative;aspect-ratio:1;padding:6px;background:var(--paper);-webkit-mask:var(--perf);mask:var(--perf)}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
-.thumbs button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-weight:800;line-height:1}
-.thumbs .up{display:grid;place-items:center;font-size:13px;color:var(--soft);text-align:center;padding:4px}
+.thumbs button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-weight:800;line-height:1}
+.thumbs .up{display:grid;place-items:center;font-size:13px;color:var(--gum);text-align:center}
 .pmsg{margin:8px 0 0;font-size:15px;font-weight:700;color:var(--accent)}
 .pmsg:empty{display:none}
 .f{display:block;margin-top:14px}
@@ -74,8 +99,9 @@ header h1{font-size:clamp(38px,10vw,52px);letter-spacing:0}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 @media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
 .score{display:flex;gap:6px}
-.score button{flex:1;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--field);font:400 20px/1 var(--display)}
-.score button[aria-pressed=true]{background:var(--wattle);border-color:var(--wattle);color:var(--gum)}
+.score button{flex:1;min-height:52px;border:0;background:var(--paper);color:var(--gum);font:400 22px/1 var(--stamp);-webkit-mask:var(--perf);mask:var(--perf)}
+.score button:focus-visible{outline-offset:-6px}
+.score button[aria-pressed=true]{background:var(--wattle)}
 .actions{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
 .save{background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:0 26px;min-height:50px;font-weight:900;font-size:17px}
 .save:disabled{opacity:.5}
@@ -85,23 +111,31 @@ header h1{font-size:clamp(38px,10vw,52px);letter-spacing:0}
 
 .feed{padding-block:28px calc(40px + env(safe-area-inset-bottom))}
 .feed>h2{font-size:24px;margin-bottom:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:18px}
-.pics{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:2px;background:var(--line)}
+/* A logged day: its stamp, then the words with the postmark. Stamps stay on cream paper in dark mode too. */
+.card{--soft:#56605a;--accent:var(--waratah);--dot:var(--olive);--line:#d9c8b6;color:var(--gum);padding:12px;margin-bottom:22px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:10px 12px 8px}
+.val{flex:none;font:400 46px/.9 var(--stamp)}
+.val small{font:700 14px/1 Outfit,sans-serif;vertical-align:top;margin-left:3px;position:relative;top:3px}
+.card h3{font:700 16px/1.25 Outfit,sans-serif;letter-spacing:.06em;text-transform:uppercase;text-align:right;overflow-wrap:anywhere;padding-top:2px}
+.art{display:block;width:100%;aspect-ratio:4/3}
+.aus{font:400 clamp(30px,10.4vw,54px)/1 var(--stamp);text-transform:uppercase;letter-spacing:.03em;text-align:center;padding:8px 4px 9px}
+.pics{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:3px}
 .pics img{flex:none;width:100%;aspect-ratio:4/3;object-fit:cover;scroll-snap-align:start;display:block;cursor:zoom-in}
 .pics.many img{width:82%}
-.body{padding:14px 16px 16px}
-.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-.day{font-weight:800;color:var(--accent);font-size:15px}
-.card h3{font-size:22px;margin:2px 0 6px}
+.body{padding:12px 4px 4px}
+.mark{float:right;width:132px;margin:-15px -4px 4px 10px;position:relative;color:#26332ed9;transform:rotate(-9deg);pointer-events:none}
+.mark text{font:700 11px Outfit,sans-serif;letter-spacing:.08em}
+.mark .rt{font-size:10.5px}.mark .d{font-size:16px;letter-spacing:.02em}
 .hl{font-size:18px;margin:0 0 10px}
 .facts{display:grid;gap:4px;font-size:15px;margin:0}
 .facts div{display:flex;gap:8px}
 .facts dt{font-weight:800;color:var(--soft);flex:none;width:8.2em}
 .facts dd{margin:0}
-.dots{display:flex;gap:3px}
-.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.dots{display:flex;gap:4px;margin:4px 0 8px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--dot)}
 .by{font-size:13px;color:var(--soft)}
+.end{clear:both}
 .edit{background:none;border:1.5px solid var(--line);border-radius:999px;padding:0 14px;min-height:40px;font-weight:700;margin-top:12px}
 .empty{color:var(--soft);border:2px dashed var(--line);border-radius:16px;padding:24px;text-align:center}
 .foot{font-size:14px;color:var(--soft);text-align:center;margin-top:28px}
@@ -111,3 +145,8 @@ header h1{font-size:clamp(38px,10vw,52px);letter-spacing:0}
 .lb.open{display:flex}
 .lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
 .lb button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#000;font-weight:900;font-size:20px}
+
+/* Castoro Titling has one weight; a hairline stroke brings it up to the weight of printed stamp lettering. */
+header h1,.aus,.val{-webkit-text-stroke:.022em currentColor}
+.strip b,.score button{-webkit-text-stroke:.02em currentColor}
+.val small{-webkit-text-stroke:0}

@@ -25,6 +25,8 @@ const say = t => { const e = document.getElementById("pmsg") || document.getElem
 addEventListener("error", e => say("Something broke: " + (e.message || e.error)));
 addEventListener("unhandledrejection", e => say("Something broke: " + (e.reason && (e.reason.message || e.reason.code) || e.reason)));
 const QS = ["Weirdest animal we saw?", "Best view of the day?", "Most Australian thing that happened?", "What surprised us?", "Song of the day?", "Overheard quote?", "What would we do again?", "Biggest bit of luck?", "Smallest bug, biggest drama?", "One word for today?", "Best coffee so far?", "What did we nearly miss?", "Who did we meet?", "What made us laugh hardest?", "What's the sky doing?", "Hottest moment, in degrees?", "Something we'll miss at home?", "Thing we got wrong?", "Best sound of the day?", "Tomorrow we're excited for…", "If today were a postcard, the caption?"];
+/* Each day of the trip has its own stamp, in rotation. The drawings are art/{name}.svg; the colours are .g0 to .g6 in app.css. */
+const STAMPS = [["opera", "Opera House"], ["fish", "Coral fish"], ["orchid", "Cooktown orchid"], ["roo", "Kangaroo"], ["koala", "Koala"], ["anemone", "Anemone fish"], ["crab", "Hermit crab"]];
 const pad = n => String(n).padStart(2, "0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -37,7 +39,10 @@ let trip = { start: "", len: 21 }, days = {}, photos = [], score = 0, busy = 0, 
 try { const t = JSON.parse(localStorage.getItem("aus.trip")); if (t && t.len) trip = t; } catch (e) { }
 
 const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864e5) + 1 : null;
-const question = s => { const n = dayNum(s); const k = n && n > 0 ? n - 1 : parse(s).getDate(); return QS[((k % QS.length) + QS.length) % QS.length]; };
+const turn = (s, len) => { const n = dayNum(s); return (n && n > 0 ? n - 1 : parse(s).getDate()) % len; };   // which of a rotating list a day gets
+const question = s => QS[turn(s, QS.length)];
+const stampNo = s => turn(s, STAMPS.length);
+const artUrl = i => `art/${STAMPS[i][0]}.svg?v=8`;
 const firstName = () => { const u = auth.currentUser; return u ? (u.email || "").split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
 
 /* ---------- signing in ---------- */
@@ -95,7 +100,7 @@ function drawStrip() {
   for (let i = 0; i < n; i++) {
     const s = trip.start ? addDays(trip.start, i) : null;
     const done = s && days[s];
-    h += `<button type="button" class="${done ? "done" : ""} ${s === t ? "today" : ""}" ${s && auth.currentUser ? `data-d="${s}"` : "disabled"} ${s && s === sel ? `aria-current="date"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${s === t ? ", today" : ""}${done ? ", logged" : ""}"><small>${s ? parse(s).toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}</small><b>${s ? parse(s).getDate() : i + 1}</b><i></i></button>`;
+    h += `<button type="button" class="g${s ? stampNo(s) : 0} ${done ? "done" : ""} ${s === t ? "today" : ""}" ${s && auth.currentUser ? `data-d="${s}"` : "disabled"} ${s && s === sel ? `aria-current="date"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${s === t ? ", today" : ""}${done ? ", logged" : ""}"><span><small>${s ? parse(s).toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}</small><b>${s ? parse(s).getDate() : i + 1}</b></span></button>`;
   }
   $("strip").innerHTML = h; centreDay();
   const logged = Object.keys(days).length;
@@ -169,6 +174,7 @@ function loadDay(s) {
   $("ehead").textContent = s === today() ? "Today" : (n && n > 0 ? "Day " + n : fmt(s));
   $("msg").textContent = days[s] ? "Saves as you type." : "Saves as you type. Start anywhere.";
   $("edatetext").textContent = (s === today() && n && n > 0 ? "Day " + n + " · " : "") + fmt(s);
+  $("art").src = artUrl(stampNo(s)); $("drop").className = "drop g" + stampNo(s);
   $("prev").disabled = !neighbour(s, -1); $("next").disabled = !neighbour(s, 1); $("totoday").hidden = s === today();
   drawThumbs(); drawScore(); centreDay();
 }
@@ -273,20 +279,27 @@ addEventListener("visibilitychange", () => { if (document.visibilityState === "h
 addEventListener("pagehide", () => flush());
 
 /* ---------- feed ---------- */
+/* The date as a cancellation mark: a double ring with wavy lines running off it. */
+const postmark = (s, n) => { const d = parse(s); return `<svg class="mark" viewBox="0 0 150 100" role="img" aria-label="${esc(fmt(s))}"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="31" stroke-width="1.5"/>${[30, 43, 56, 69].map(y => `<path d="M${y === 30 || y === 69 ? 94 : 98} ${y}q7-7 14 0t14 0t14 0t10-3"/>`).join("")}</g><g fill="currentColor" text-anchor="middle"><text class="rt"><textPath href="#ring" startOffset="50%">${n && n > 0 ? "DAY " + n : "AUSTRALIA"}</textPath></text><text x="50" y="41" class="s">${d.toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase()}</text><text x="50" y="59" class="d">${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" }).slice(0, 3).toUpperCase()}</text><text x="50" y="72" class="s">${d.getFullYear()}</text></g></svg>`; };
 function drawFeed() {
   const list = Object.values(days).sort((a, b) => b.date.localeCompare(a.date));
   if (!list.length) { $("feed").innerHTML = `<p class="empty">Nothing yet. Your first day will show up here.</p>`; return; }
   $("feed").innerHTML = list.map(d => {
     const n = dayNum(d.date), ph = (d.photos || []).filter(p => okUrl(p.prev) || okUrl(p.full));
     const facts = [["Best bite", d.bite], ["Funniest bit", d.lol], [d.q, d.qans]].filter(f => f[1]);
-    return `<article class="card">
-      ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : ""}
+    const g = stampNo(d.date), title = d.place || (ph.length ? "" : STAMPS[g][1]);
+    return `<article class="card g${g}">
+      <div class="ground">
+      <div class="head"><span class="val">${n && n > 0 ? `${n}<small>day</small>` : `${parse(d.date).getDate()}<small>${parse(d.date).toLocaleDateString("en-GB", { month: "short" })}</small>`}</span>${title ? `<h3>${esc(title)}</h3>` : ""}</div>
+      ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : `<img class="art" loading="lazy" src="${artUrl(g)}" alt="">`}
+      <div class="aus" aria-hidden="true">Australia</div>
+      </div>
       <div class="body">
-        <div class="top"><span class="day">${n && n > 0 ? "Day " + n + " · " : ""}${esc(fmt(d.date))}</span>${d.score ? `<span class="dots" aria-label="Scored ${+d.score} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= d.score ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
-        ${d.place ? `<h3>${esc(d.place)}</h3>` : ""}
+        ${postmark(d.date, n)}
+        ${d.score ? `<span class="dots" role="img" aria-label="Scored ${+d.score} out of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= d.score ? "on" : ""}"></i>`).join("")}</span>` : ""}
         ${d.high ? `<p class="hl">${esc(d.high)}</p>` : ""}
         ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join("")}</dl>` : ""}
-        <button type="button" class="edit" data-d="${esc(d.date)}">Edit</button> ${d.by ? `<span class="by">Last saved by ${esc(d.by)}</span>` : ""}
+        <div class="end"><button type="button" class="edit" data-d="${esc(d.date)}">Edit</button> ${d.by ? `<span class="by">Last saved by ${esc(d.by)}</span>` : ""}</div>
       </div></article>`;
   }).join("");
 }

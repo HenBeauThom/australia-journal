@@ -9,7 +9,8 @@ Plain HTML, CSS and JavaScript, no build step. It uses the same Firebase project
 - `app.js`: everything: sign-in, the day editor, photo uploads and the feed
 - `firestore-journal.rules`: a block to add to the project's existing Firestore rules, with the real emails in place of the examples; never commit those
 - `storage.rules`: the Storage rules, same emails
-- `fonts/`: Righteous for headings (a free stand-in for Vole) and Outfit for the rest, both under the Open Font License
+- `art/`: the stamp drawings, original artwork for this app; each day gets the next one (`STAMPS` in `app.js`)
+- `fonts/`: Righteous for headings (a free stand-in for Vole), Castoro Titling for the lettering on the stamps and Outfit for the rest, all under the Open Font License
 - `vendor/`: the Firebase library, 13.5.1 (app, auth, firestore). Photos go up through Storage's REST endpoint, so there's no storage library.
 
 Firestore: `journalMeta/trip` holds the start date and length; `journalDays/{YYYY-MM-DD}` holds one day.
