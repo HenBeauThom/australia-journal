@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#d2502a"/>
-  <path d="M256 452 C118 362 48 282 48 190 C48 120 102 72 164 72 C204 72 236 92 256 126 C276 92 308 72 348 72 C410 72 464 120 464 190 C464 282 394 362 256 452 Z" fill="#fff4e8"/>
-  <path fill="#d2502a" transform="translate(-22 -26) translate(256 280) scale(1.02) translate(-256 -280)" d="
+  <rect width="512" height="512" fill="#821c28"/>
+  <path d="M256 452 C118 362 48 282 48 190 C48 120 102 72 164 72 C204 72 236 92 256 126 C276 92 308 72 348 72 C410 72 464 120 464 190 C464 282 394 362 256 452 Z" fill="#f1e6db"/>
+  <path fill="#821c28" transform="translate(-22 -26) translate(256 280) scale(1.02) translate(-256 -280)" d="
     M352 214
     C352 204 340 196 326 192
     L322 136 Q318 128 314 136
@@ -25,5 +25,5 @@
     C300 266 304 248 312 232
     C318 226 330 222 344 222
     C350 222 352 218 352 214 Z"/>
-  <circle transform="translate(-22 -26) translate(256 280) scale(1.02) translate(-256 -280)" cx="318" cy="200" r="4.5" fill="#fff4e8"/>
+  <circle transform="translate(-22 -26) translate(256 280) scale(1.02) translate(-256 -280)" cx="318" cy="200" r="4.5" fill="#f1e6db"/>
 </svg>

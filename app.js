@@ -33,7 +33,7 @@ const fmt = s => parse(s).toLocaleDateString("en-GB", { weekday: "short", day: "
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const okUrl = u => typeof u === "string" && u.startsWith("https://firebasestorage.googleapis.com/") ? u : "";
 
-let trip = { start: "", len: 21 }, days = {}, photos = [], score = 0, busy = false, uploading = 0, unsub = [];
+let trip = { start: "", len: 21 }, days = {}, photos = [], score = 0, busy = 0, uploading = 0, uploads = {}, unsub = [];
 try { const t = JSON.parse(localStorage.getItem("aus.trip")); if (t && t.len) trip = t; } catch (e) { }
 
 const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864e5) + 1 : null;
@@ -59,7 +59,7 @@ $("out").addEventListener("click", () => auth.signOut());
 
 auth.onAuthStateChanged(u => {
   unsub.forEach(f => f()); unsub = [];
-  $("login").hidden = !!u; $("editor").hidden = !u; $("feedwrap").hidden = !u;
+  $("login").hidden = !!u; $("daywrap").hidden = !u; $("feedwrap").hidden = !u;
   if (!u) { days = {}; drawStrip(); return; }
   $("who").textContent = "Signed in as " + u.email;
   loadDay(today()); drawStrip(); listen();
@@ -90,21 +90,52 @@ const editing = () => !!document.activeElement?.closest?.("#editor") || Object.k
 
 /* ---------- header strip ---------- */
 function drawStrip() {
-  const n = Math.max(1, Math.min(60, +trip.len || 21)), t = today();
-  $("strip").style.setProperty("--n", n); $("lastday").textContent = "Day " + n;
+  const n = Math.max(1, Math.min(60, +trip.len || 21)), t = today(), sel = $("edate").value;
   let h = "";
   for (let i = 0; i < n; i++) {
-    let s = null; if (trip.start) { const d = parse(trip.start); d.setDate(d.getDate() + i); s = iso(d); }
+    const s = trip.start ? addDays(trip.start, i) : null;
     const done = s && days[s];
-    h += `<button type="button" class="${done ? "done" : ""} ${s === t ? "today" : ""}" ${s ? `data-d="${s}"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${done ? ", logged" : ""}"></button>`;
+    h += `<button type="button" class="${done ? "done" : ""} ${s === t ? "today" : ""}" ${s && auth.currentUser ? `data-d="${s}"` : "disabled"} ${s && s === sel ? `aria-current="date"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${s === t ? ", today" : ""}${done ? ", logged" : ""}"><small>${s ? parse(s).toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}</small><b>${s ? parse(s).getDate() : i + 1}</b><i></i></button>`;
   }
-  $("strip").innerHTML = h;
+  $("strip").innerHTML = h; centreDay();
   const logged = Object.keys(days).length;
   $("filled").textContent = logged + (logged === 1 ? " day" : " days") + " logged";
   const tn = dayNum(t);
   $("sub").textContent = !trip.start ? "Set your start date below and you're ready to go." : tn < 1 ? `${1 - tn} ${1 - tn === 1 ? "day" : "days"} to go. Bags packed?` : tn > n ? "Home again. Here's the whole thing." : `Day ${tn} of ${n}. One line, a few photos, done.`;
 }
-$("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && auth.currentUser) { loadDay(d); $("editor").scrollIntoView({ behavior: "smooth" }); } });
+$("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && auth.currentUser) goTo(d); });
+
+/* ---------- moving between days ---------- */
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+/* The day an arrow leads to, or "" at either end of the trip. From outside the trip, it leads to the nearest trip day. */
+function neighbour(s, step) {
+  const to = addDays(s, step);
+  if (!trip.start) return to;
+  const first = trip.start, last = addDays(first, trip.len - 1);
+  if (step < 0) return s <= first ? "" : to > last ? last : to;
+  return s >= last ? "" : to < first ? first : to;
+}
+function goTo(s) {
+  document.activeElement?.blur?.();   // iPhones keep the text box focused when you tap a button
+  flush(); loadDay(s);
+  if ($("daywrap").getBoundingClientRect().top < 0) $("daywrap").scrollIntoView();   // start the new day from its top
+}
+/* Mark the open day in the strip, and bring it to the middle only when it changes, so the strip never moves under a thumb. */
+let centred = "";
+function centreDay() {
+  const s = $("edate").value, key = [s, trip.start, trip.len].join();
+  let on = null;
+  $("strip").querySelectorAll("button").forEach(b => { if (s && b.dataset.d === s) { on = b; b.setAttribute("aria-current", "date"); } else b.removeAttribute("aria-current"); });
+  if (!on || key === centred) return;
+  const smooth = centred && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("strip").scrollTo({ left: on.offsetLeft - ($("strip").clientWidth - on.offsetWidth) / 2, behavior: smooth ? "smooth" : "auto" });
+  centred = key;
+}
+$("prev").addEventListener("click", () => { const s = neighbour(shown, -1); if (s) goTo(s); });
+$("next").addEventListener("click", () => { const s = neighbour(shown, 1); if (s) goTo(s); });
+$("totoday").addEventListener("click", () => goTo(today()));
+$("edate").addEventListener("click", e => { try { e.target.showPicker(); } catch (err) { } });   // computers only open it from the small icon otherwise
+$("edate").addEventListener("change", () => { const s = $("edate").value; if (s) { flush(); loadDay(s); } else $("edate").value = shown; });
 $("setbtn").addEventListener("click", () => { $("setup").hidden = !$("setup").hidden; if (!$("setup").hidden) scrollTo({ top: 0, behavior: "smooth" }); });
 function saveTrip() {
   trip = { start: $("start").value || "", len: Math.max(1, Math.min(60, +$("len").value || 21)) };
@@ -122,12 +153,13 @@ $("score").addEventListener("click", e => { const b = e.target.closest("button")
 
 function drawThumbs() {
   $("thumbs").innerHTML = photos.map((p, i) => `<div><img src="${esc(okUrl(p.prev) || okUrl(p.full))}" alt=""><button type="button" data-i="${i}" aria-label="Remove photo">×</button></div>`).join("")
-    + Array.from({ length: uploading }, () => `<div class="up">Uploading…</div>`).join("");
+    + Array.from({ length: uploads[shown] || 0 }, () => `<div class="up">Uploading…</div>`).join("");
 }
 $("thumbs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; photos.splice(+b.dataset.i, 1); drawThumbs(); queue({ photos: photos.map(p => ({ ...p })) }, true); });
 
+let shown = today();
 function loadDay(s) {
-  $("edate").value = s;
+  shown = s; $("edate").value = s;
   const d = days[s] || {};
   photos = (d.photos || []).map(p => ({ ...p })); score = d.score || 0;
   say("");
@@ -136,9 +168,10 @@ function loadDay(s) {
   const n = dayNum(s);
   $("ehead").textContent = s === today() ? "Today" : (n && n > 0 ? "Day " + n : fmt(s));
   $("msg").textContent = days[s] ? "Saves as you type." : "Saves as you type. Start anywhere.";
-  drawThumbs(); drawScore();
+  $("edatetext").textContent = (s === today() && n && n > 0 ? "Day " + n + " · " : "") + fmt(s);
+  $("prev").disabled = !neighbour(s, -1); $("next").disabled = !neighbour(s, 1); $("totoday").hidden = s === today();
+  drawThumbs(); drawScore(); centreDay();
 }
-$("edate").addEventListener("change", () => { flush(); if ($("edate").value) loadDay($("edate").value); });
 
 /* A smaller JPEG for the feed. Falls back to the original if the phone can't decode it. */
 async function preview(file, max = 1200, q = .82) {
@@ -170,8 +203,8 @@ $("files").addEventListener("change", async e => {
   if (!files.length) return;
   if (!navigator.onLine) { say("Photos need signal. Add them tonight; the words can go in now."); return; }
   const s = $("edate").value || today();
-  let failed = 0, added = 0;
-  uploading += files.length; drawThumbs(); say("Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…"));
+  let failed = 0;
+  uploading += files.length; uploads[s] = (uploads[s] || 0) + files.length; drawThumbs(); say("Uploading " + files.length + (files.length === 1 ? " photo…" : " photos…"));
   for (const f of files) {
     try {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -183,18 +216,20 @@ $("files").addEventListener("change", async e => {
       const full = await putFile(path, big || (f.type ? f : new Blob([f], { type: "image/jpeg" })))
         .catch(err => { throw new Error(err.message + " [" + (f.type || "no type") + ", " + Math.round(f.size / 1e5) / 10 + " MB]"); });
       const prev = small ? await putFile(ppath, small) : full;
-      photos.push({ full, prev, path, ppath: small ? ppath : path }); added++;
+      const photo = { full, prev, path, ppath: small ? ppath : path };
+      // Photos are the precious bit: each is kept as it lands, on the day it was picked for, even if another day is open now.
+      if (shown === s) { photos.push(photo); queue({ photos: photos.map(p => ({ ...p })) }, true); }
+      else write(s, { photos: [...(days[s]?.photos || []), photo] });
     } catch (err) { failed++; say("Photo didn't upload. " + (err && err.message === "Failed to fetch" ? "Couldn't reach Firebase Storage (no signal, or Storage isn't set up)." : (err.message || "Try again."))); }
-    uploading--; drawThumbs();
+    uploading--; uploads[s]--; drawThumbs();
   }
-  if (!failed) say("");
-  if (added && ($("edate").value || today()) === s) queue({ photos: photos.map(p => ({ ...p })) }, true);   // photos are the precious bit: keep them straight away
+  if (!failed && shown === s) say("");
 });
 
 /* Saving as you go. Each change waits for a second of quiet, then only the boxes that changed are written, merged
    into the day, so two phones editing different boxes of the same day don't overwrite each other. A day's first write
    carries every field, because the rules want date and photos on every day. */
-let pending = {}, pendDate = "", saveTimer = 0, saving = Promise.resolve();
+let pending = {}, pendDate = "", saveTimer = 0;
 function queue(fields, now) {
   const s = $("edate").value || today();
   if (pendDate && pendDate !== s) flush();
@@ -204,10 +239,9 @@ function queue(fields, now) {
 }
 function flush() {
   clearTimeout(saveTimer);
-  if (!pendDate || !Object.keys(pending).length) return saving;
+  if (!pendDate || !Object.keys(pending).length) return;
   const s = pendDate, fields = pending; pending = {}; pendDate = "";
-  saving = saving.then(() => write(s, fields));
-  return saving;
+  write(s, fields);   // not queued behind the last save: on weak signal that can take minutes, and Firestore keeps them in order
 }
 async function write(s, fields) {
   const had = days[s], stamp = { by: firstName(), updated: Date.now() };
@@ -217,7 +251,7 @@ async function write(s, fields) {
     data = { date: s, place: "", high: "", bite: "", lol: "", q: question(s), qans: "", score: 0, photos: [], ...fields, ...stamp };
     if (!data.photos.length && !data.place && !data.high && !data.bite && !data.lol && !data.qans && !data.score) { $("msg").textContent = "Saves as you type."; return; }
   }
-  busy = true;
+  busy++;
   const p = fs.doc("journalDays/" + s).set(data, { merge: true });
   days[s] = { ...(had || {}), ...data }; drawStrip(); drawFeed();
   // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't wait with it.
@@ -230,7 +264,7 @@ async function write(s, fields) {
     const m = err.code === "permission-denied" ? "Didn't save: this email isn't in the database rules yet." : "Didn't save: " + (err.message || "try again");
     $("msg").textContent = m; if (fields.photos) say(m);
   }
-  busy = false;
+  busy--;
 }
 const TEXT = ["place", "high", "bite", "lol", "qans"];
 $("editor").addEventListener("input", e => { if (TEXT.includes(e.target.id)) queue({ [e.target.id]: e.target.value.trim() }); });
@@ -258,7 +292,7 @@ function drawFeed() {
 }
 $("feed").addEventListener("click", e => {
   const b = e.target.closest(".edit");
-  if (b) { loadDay(b.dataset.d); $("editor").scrollIntoView({ behavior: "smooth" }); return; }
+  if (b) { goTo(b.dataset.d); return; }
   const im = e.target.closest(".pics img");
   if (im) { $("lbimg").src = im.dataset.full || im.src; $("lb").classList.add("open"); $("lbx").focus(); }
 });

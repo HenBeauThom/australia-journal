@@ -5,25 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Australia</title>
 <meta name="description" content="Our three-week Australia trip, one line and a few photos a day.">
-<meta name="theme-color" content="#d2502a">
+<meta name="theme-color" content="#821c28">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Australia">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png?v=2">
-<link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="icon" href="icons/icon-192.png?v=3">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=3">
+<link rel="preload" href="fonts/righteous.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 
 <header>
-  <svg class="sun" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="22" fill="#fff"/><g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M50 4v12M50 84v12M4 50h12M84 50h12M17 17l9 9M74 74l9 9M17 83l9-9M74 26l9-9"/></g></svg>
+  <svg class="sun" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="22" fill="#ba7021"/><g stroke="#ba7021" stroke-width="5" stroke-linecap="round"><path d="M50 4v12M50 84v12M4 50h12M84 50h12M17 17l9 9M74 74l9 9M17 83l9-9M74 26l9-9"/></g></svg>
   <div class="wrap">
     <h1>Australia</h1>
     <p class="sub" id="sub">Three weeks, one line a day.</p>
     <div class="strip" id="strip" aria-label="Days of the trip"></div>
-    <div class="legend"><span>Day 1</span><span id="filled">0 days logged</span><span id="lastday">Day 21</span></div>
+    <div class="legend"><span id="filled">0 days logged</span></div>
     <div class="setup" id="setup" hidden>
       <label>Trip starts <input type="date" id="start"></label>
       <label>Days <input type="number" id="len" min="1" max="60" value="21" inputmode="numeric"></label>
@@ -45,10 +47,20 @@
   </form>
 </section>
 
-<section class="entry wrap" id="editor" hidden>
-  <h2 id="ehead">Today</h2>
-  <p class="when"><label>Logging for <input type="date" id="edate" class="datepick"></label></p>
-
+<div id="daywrap" hidden>
+<nav class="daybar" aria-label="Move between days">
+  <div class="wrap">
+    <button type="button" class="step" id="prev" aria-label="Previous day">‹</button>
+    <div class="which">
+      <h2 id="ehead" aria-live="polite">Today</h2>
+      <span class="date" id="edatetext"></span>
+      <input type="date" id="edate" aria-label="Pick a date">
+    </div>
+    <button type="button" class="totoday" id="totoday" hidden>Today</button>
+    <button type="button" class="step" id="next" aria-label="Next day">›</button>
+  </div>
+</nav>
+<section class="entry wrap" id="editor">
   <label class="drop" id="drop">
     <input type="file" id="files" accept="image/*" multiple>
     Add photos
@@ -68,6 +80,7 @@
 
   <p class="msg autosave" id="msg" role="status">Saves as you type.</p>
 </section>
+</div>
 
 <section class="feed wrap" id="feedwrap" hidden>
   <h2>The trip so far</h2>
@@ -80,6 +93,6 @@
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
