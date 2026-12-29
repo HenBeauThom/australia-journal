@@ -45,8 +45,13 @@ const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864
 const turn = (s, len) => { const n = dayNum(s); return (n && n > 0 ? n - 1 : parse(s).getDate()) % len; };   // which of a rotating list a day gets
 const question = s => QS[turn(s, QS.length)];
 const stampNo = s => { const t = dayNum(s) - TAS_FIRST; return trip.start && t >= 0 && t < STAMPS.length - ROTATE ? ROTATE + t : turn(s, ROTATE); };
-const artUrl = i => `art/${STAMPS[i][0]}.svg?v=10`;
-const firstName = () => { const u = auth.currentUser; return u ? (u.email || "").split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
+const artUrl = i => `art/${STAMPS[i][0]}.svg?v=11`;
+/* What the phone remembers between visits: who is signed in and the last days seen, so the journal shows before Firebase answers. */
+const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+const kept = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+let me = kept("aus.me") || "";   // the signed-in email, trusted until Firebase says otherwise
+const authReady = new Promise(ok => { const stop = auth.onAuthStateChanged(() => { ok(); setTimeout(() => stop && stop()); }); });
+const firstName = () => { return me ? me.split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
 
 /* ---------- signing in ---------- */
 const AUTH_MSG = {
@@ -67,11 +72,23 @@ $("out").addEventListener("click", () => auth.signOut());
 
 auth.onAuthStateChanged(u => {
   unsub.forEach(f => f()); unsub = [];
-  $("login").hidden = !!u; $("daywrap").hidden = !u; $("feedwrap").hidden = !u;
-  if (!u) { days = {}; drawStrip(); return; }
-  $("who").textContent = "Signed in as " + u.email;
-  loadDay(today()); drawStrip(); listen();
+  $("wait").hidden = true; $("login").hidden = !!u;
+  if (!u) {
+    me = ""; days = {}; shownYet = false; pending = {}; pendDate = ""; clearTimeout(saveTimer);
+    keep("aus.me"); keep("aus.days"); try { caches.delete("photos-1").catch(() => { }); } catch (e) { }
+    $("daywrap").hidden = $("feedwrap").hidden = true; drawStrip(); return;
+  }
+  if (me && me !== u.email) { days = {}; shownYet = false; keep("aus.days"); }
+  me = u.email || ""; keep("aus.me", me); show(); listen();
 });
+/* Puts the journal on screen, once. Runs from the phone's own copy first, and again harmlessly when sign-in is confirmed. */
+let shownYet = false;
+function show() {
+  $("who").textContent = "Signed in as " + me;
+  if (shownYet) return;
+  shownYet = true; $("wait").hidden = true; $("daywrap").hidden = $("feedwrap").hidden = false;
+  loadDay(today()); drawStrip(); if (Object.keys(days).length) drawFeed();
+}
 
 /* ---------- live data ---------- */
 function denied(e) {
@@ -88,9 +105,10 @@ function listen() {
     drawStrip(); drawFeed(); if (!busy && !uploading && !editing()) loadDay($("edate").value || today());
   }, () => { }));
   unsub.push(fs.collection("journalDays").onSnapshot(snap => {
+    if (snap.metadata?.fromCache && snap.empty && Object.keys(days).length) return;   // no signal yet: keep what's on screen
     const fresh = {}; snap.forEach(d => { const v = d.data(); if (v && v.date) fresh[v.date] = v; });
     const cur = $("edate").value, changed = JSON.stringify(fresh[cur]) !== JSON.stringify(days[cur]);
-    days = fresh; drawStrip(); drawFeed();
+    days = fresh; keep("aus.days", days); drawStrip(); drawFeed();
     if (changed && !busy && !uploading && !editing()) loadDay(cur);   // the other phone saved this day
   }, denied));
 }
@@ -103,7 +121,7 @@ function drawStrip() {
   for (let i = 0; i < n; i++) {
     const s = trip.start ? addDays(trip.start, i) : null;
     const done = s && days[s];
-    h += `<button type="button" class="g${s ? stampNo(s) : 0} ${done ? "done" : ""} ${s === t ? "today" : ""}" ${s && auth.currentUser ? `data-d="${s}"` : "disabled"} ${s && s === sel ? `aria-current="date"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${s === t ? ", today" : ""}${done ? ", logged" : ""}"><span><small>${s ? parse(s).toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}</small><b>${s ? parse(s).getDate() : i + 1}</b></span></button>`;
+    h += `<button type="button" class="g${s ? stampNo(s) : 0} ${done ? "done" : ""} ${s === t ? "today" : ""}" ${s && me ? `data-d="${s}"` : "disabled"} ${s && s === sel ? `aria-current="date"` : ""} aria-label="Day ${i + 1}${s ? ", " + fmt(s) : ""}${s === t ? ", today" : ""}${done ? ", logged" : ""}"><span><small>${s ? parse(s).toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}</small><b>${s ? parse(s).getDate() : i + 1}</b></span></button>`;
   }
   $("strip").innerHTML = h; centreDay();
   const logged = Object.keys(days).length;
@@ -111,7 +129,7 @@ function drawStrip() {
   const tn = dayNum(t);
   $("sub").textContent = !trip.start ? "Set your start date below and you're ready to go." : tn < 1 ? `${1 - tn} ${1 - tn === 1 ? "day" : "days"} to go. Bags packed?` : tn > n ? "Home again. Here's the whole thing." : `Day ${tn} of ${n}`;
 }
-$("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && auth.currentUser) goTo(d); });
+$("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && me) goTo(d); });
 
 /* ---------- moving between days ---------- */
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
@@ -194,6 +212,7 @@ async function preview(file, max = 1200, q = .82) {
   } catch (e) { return null; }
 }
 async function putFile(path, blob) {
+  await authReady;
   const token = await auth.currentUser.getIdToken();
   const base = `https://firebasestorage.googleapis.com/v0/b/${FIREBASE.storageBucket}/o`;
   const res = await fetch(`${base}?uploadType=media&name=${encodeURIComponent(path)}`, {
@@ -225,6 +244,7 @@ $("files").addEventListener("change", async e => {
       const full = await putFile(path, big || (f.type ? f : new Blob([f], { type: "image/jpeg" })))
         .catch(err => { throw new Error(err.message + " [" + (f.type || "no type") + ", " + Math.round(f.size / 1e5) / 10 + " MB]"); });
       const prev = small ? await putFile(ppath, small) : full;
+      if (small) try { await (await caches.open("photos-1")).put(prev, new Response(small, { headers: { "Content-Type": "image/jpeg" } })); } catch (err) { }   // no need to download our own photo
       const photo = { full, prev, path, ppath: small ? ppath : path };
       // Photos are the precious bit: each is kept as it lands, on the day it was picked for, even if another day is open now.
       if (shown === s) { photos.push(photo); queue({ photos: photos.map(p => ({ ...p })) }, true); }
@@ -262,7 +282,7 @@ async function write(s, fields) {
   }
   busy++;
   const p = fs.doc("journalDays/" + s).set(data, { merge: true });
-  days[s] = { ...(had || {}), ...data }; drawStrip(); drawFeed();
+  days[s] = { ...(had || {}), ...data }; keep("aus.days", days); drawStrip(); drawFeed();
   // Offline, Firestore keeps the write and sends it later, so the promise waits for signal: don't wait with it.
   const online = navigator.onLine;
   try {
@@ -286,15 +306,41 @@ addEventListener("pagehide", () => flush());
 const postmark = (s, n) => { const d = parse(s); return `<svg class="mark" viewBox="0 0 150 100" role="img" aria-label="${esc(fmt(s))}"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="31" stroke-width="1.5"/>${[30, 43, 56, 69].map(y => `<path d="M${y === 30 || y === 69 ? 94 : 98} ${y}q7-7 14 0t14 0t14 0t10-3"/>`).join("")}</g><g fill="currentColor" text-anchor="middle"><text class="rt"><textPath href="#ring" startOffset="50%">${n && n > 0 ? "DAY " + n : "AUSTRALIA"}</textPath></text><text x="50" y="41" class="s">${d.toLocaleDateString("en-GB", { weekday: "short" }).toUpperCase()}</text><text x="50" y="59" class="d">${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" }).slice(0, 3).toUpperCase()}</text><text x="50" y="72" class="s">${d.getFullYear()}</text></g></svg>`; };
 function drawFeed() {
   const list = Object.values(days).sort((a, b) => b.date.localeCompare(a.date));
-  if (!list.length) { $("feed").innerHTML = `<p class="empty">Nothing yet. Your first day will show up here.</p>`; return; }
-  $("feed").innerHTML = list.map(d => {
+  if (!list.length) { cards.clear(); $("feed").innerHTML = `<p class="empty">Nothing yet. Your first day will show up here.</p>`; return; }
+  if (!cards.size) $("feed").innerHTML = "";
+  const seen = new Set(list.map(d => d.date));
+  for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
+  list.forEach((d, i) => {
+    const html = cardHtml(d), old = cards.get(d.date);
+    let el = old && old.el;
+    if (!old || old.html !== html) {
+      const box = document.createElement("div"); box.innerHTML = html; el = box.firstElementChild;
+      const was = old && old.el.querySelector(".pics"), now = el.querySelector(".pics");
+      if (old) {
+        const x = was ? was.scrollLeft : 0, same = was && now && old.pics === now.innerHTML;
+        const pics = now ? now.innerHTML : ""; if (same) now.replaceWith(was);   // the words changed: keep the loaded photos
+        old.el.replaceWith(el); if (same) was.scrollLeft = x;
+        cards.set(d.date, { html, el, pics });
+      } else cards.set(d.date, { html, el, pics: now ? now.innerHTML : "" });
+      if (ahead) ahead.observe(el); else loadPics(el);
+    }
+    if ($("feed").children[i] !== el) $("feed").insertBefore(el, $("feed").children[i] || null);
+  });
+}
+/* Cards are kept and only changed ones rebuilt, so saving a word doesn't reload every photo.
+   All of a day's photos start loading when it is still about two screens away, including those off to the side. */
+const cards = new Map();
+const loadPics = el => el.querySelectorAll("img").forEach(im => { im.loading = "eager"; });
+const ahead = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { ahead.unobserve(e.target); loadPics(e.target); } }), { rootMargin: "1800px 0px" }) : null;
+for (const ev of ["load", "error"]) $("feed").addEventListener(ev, e => { if (e.target.matches?.(".pics img")) e.target.classList.add("in"); }, true);
+function cardHtml(d) {
     const n = dayNum(d.date), ph = (d.photos || []).filter(p => okUrl(p.prev) || okUrl(p.full));
     const facts = [["Best bite", d.bite], ["Funniest bit", d.lol], [d.q, d.qans]].filter(f => f[1]);
     const g = stampNo(d.date), title = d.place || (ph.length ? "" : STAMPS[g][1]);
     return `<article class="card g${g}">
       <div class="ground">
       <div class="head"><span class="val">${n && n > 0 ? `${n}<small>day</small>` : `${parse(d.date).getDate()}<small>${parse(d.date).toLocaleDateString("en-GB", { month: "short" })}</small>`}</span>${title ? `<h3>${esc(title)}</h3>` : ""}</div>
-      ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : `<img class="art" loading="lazy" src="${artUrl(g)}" alt="">`}
+      ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" decoding="async" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : `<img class="art" loading="lazy" src="${artUrl(g)}" alt="">`}
       <div class="aus" aria-hidden="true">${g < ROTATE ? "Australia" : "Tasmania"}</div>
       </div>
       <div class="body">
@@ -304,17 +350,25 @@ function drawFeed() {
         ${facts.length ? `<dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join("")}</dl>` : ""}
         <div class="end"><button type="button" class="edit" data-d="${esc(d.date)}">Edit</button> ${d.by ? `<span class="by">Last saved by ${esc(d.by)}</span>` : ""}</div>
       </div></article>`;
-  }).join("");
 }
 $("feed").addEventListener("click", e => {
   const b = e.target.closest(".edit");
   if (b) { goTo(b.dataset.d); return; }
   const im = e.target.closest(".pics img");
-  if (im) { $("lbimg").src = im.dataset.full || im.src; $("lb").classList.add("open"); $("lbx").focus(); }
+  if (im) { $("lbimg").src = im.src;   // the feed's copy at once, then the sharp one when it arrives
+    const full = im.dataset.full; if (full && full !== im.src) { const big = new Image(); big.onload = () => { if ($("lb").classList.contains("open") && $("lbimg").src === im.src) $("lbimg").src = full; }; big.src = full; }
+    $("lb").classList.add("open"); $("lbx").focus(); }
 });
 const closeLb = () => { $("lb").classList.remove("open"); $("lbimg").removeAttribute("src"); };
 $("lbx").addEventListener("click", closeLb);
 $("lb").addEventListener("click", e => { if (e.target === $("lb")) closeLb(); });
 addEventListener("keydown", e => { if (e.key === "Escape") closeLb(); });
 
+/* ---------- opening ---------- */
 drawStrip();
+if (me) { days = kept("aus.days") || {}; show(); }
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => { });
+  // A new version has been fetched: switch to it now if nothing is being written or uploaded, otherwise next time the app is opened.
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data === "updated" && !busy && !uploading && !editing() && !$("lb").classList.contains("open") && scrollY < 200) location.reload(); });
+}

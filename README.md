@@ -16,6 +16,8 @@ Plain HTML, CSS and JavaScript, no build step. It uses the same Firebase project
 Firestore: `journalMeta/trip` holds the start date and length; `journalDays/{YYYY-MM-DD}` holds one day.
 Storage: `journal/{date}/{id}.jpg` is the original photo, `{id}-p.jpg` a 1200px copy the feed shows.
 
+- `sw.js`: keeps the app and the feed's photos on the phone. To release a change, bump the `?v=` numbers in `index.html` and `app.js`, or phones keep the old version
+
 Text saves without signal and syncs later. Photos need signal.
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
