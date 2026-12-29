@@ -25,8 +25,11 @@ const say = t => { const e = document.getElementById("pmsg") || document.getElem
 addEventListener("error", e => say("Something broke: " + (e.message || e.error)));
 addEventListener("unhandledrejection", e => say("Something broke: " + (e.reason && (e.reason.message || e.reason.code) || e.reason)));
 const QS = ["Weirdest animal we saw?", "Best view of the day?", "Most Australian thing that happened?", "What surprised us?", "Song of the day?", "Overheard quote?", "What would we do again?", "Biggest bit of luck?", "Smallest bug, biggest drama?", "One word for today?", "Best coffee so far?", "What did we nearly miss?", "Who did we meet?", "What made us laugh hardest?", "What's the sky doing?", "Hottest moment, in degrees?", "Something we'll miss at home?", "Thing we got wrong?", "Best sound of the day?", "Tomorrow we're excited for…", "If today were a postcard, the caption?"];
-/* Each day of the trip has its own stamp, in rotation. The drawings are art/{name}.svg; the colours are .g0 to .g6 in app.css. */
+/* Each day of the trip has its own stamp, in rotation. The drawings are art/{name}.svg; the colours are .g0, .g1 and so on
+   in app.css, in the same order. The days in Tasmania have their own set, one each, marked by day number. */
 const STAMPS = [["opera", "Opera House"], ["fish", "Coral fish"], ["orchid", "Cooktown orchid"], ["roo", "Kangaroo"], ["koala", "Koala"], ["anemone", "Anemone fish"], ["crab", "Hermit crab"]];
+const ROTATE = STAMPS.length, TAS_FIRST = 6;
+STAMPS.push(["devil", "Tasmanian devil"], ["cradle", "Cradle Mountain"], ["wombat", "Wombat"], ["wineglass", "Wineglass Bay"], ["platypus", "Platypus"], ["thylacine", "Tasmanian tiger"], ["lighthouse", "Southern lights"], ["penguin", "Little penguins"], ["apple", "Apple Isle"]);
 const pad = n => String(n).padStart(2, "0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -41,8 +44,8 @@ try { const t = JSON.parse(localStorage.getItem("aus.trip")); if (t && t.len) tr
 const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864e5) + 1 : null;
 const turn = (s, len) => { const n = dayNum(s); return (n && n > 0 ? n - 1 : parse(s).getDate()) % len; };   // which of a rotating list a day gets
 const question = s => QS[turn(s, QS.length)];
-const stampNo = s => turn(s, STAMPS.length);
-const artUrl = i => `art/${STAMPS[i][0]}.svg?v=9`;
+const stampNo = s => { const t = dayNum(s) - TAS_FIRST; return trip.start && t >= 0 && t < STAMPS.length - ROTATE ? ROTATE + t : turn(s, ROTATE); };
+const artUrl = i => `art/${STAMPS[i][0]}.svg?v=10`;
 const firstName = () => { const u = auth.currentUser; return u ? (u.email || "").split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
 
 /* ---------- signing in ---------- */
@@ -292,7 +295,7 @@ function drawFeed() {
       <div class="ground">
       <div class="head"><span class="val">${n && n > 0 ? `${n}<small>day</small>` : `${parse(d.date).getDate()}<small>${parse(d.date).toLocaleDateString("en-GB", { month: "short" })}</small>`}</span>${title ? `<h3>${esc(title)}</h3>` : ""}</div>
       ${ph.length ? `<div class="pics ${ph.length > 1 ? "many" : ""}">${ph.map(p => `<img loading="lazy" src="${esc(okUrl(p.prev) || okUrl(p.full))}" data-full="${esc(okUrl(p.full))}" alt="Photo from ${esc(fmt(d.date))}">`).join("")}</div>` : `<img class="art" loading="lazy" src="${artUrl(g)}" alt="">`}
-      <div class="aus" aria-hidden="true">Australia</div>
+      <div class="aus" aria-hidden="true">${g < ROTATE ? "Australia" : "Tasmania"}</div>
       </div>
       <div class="body">
         ${postmark(d.date, n)}
