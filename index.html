@@ -16,19 +16,18 @@
 <link rel="preload" href="fonts/righteous.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/castoro-titling.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 
 <header>
-  <div class="wrap">
+  <div class="hero"><div class="wrap">
     <h1>Australia</h1>
     <p class="sub" id="sub">Three weeks, one line a day.</p>
   </div>
-  <img class="scene" src="art/harbour.svg?v=8" alt="">
+  <img class="scene" src="art/harbour.svg?v=9" alt=""></div>
   <div class="album"><div class="wrap">
     <div class="strip" id="strip" aria-label="Days of the trip"></div>
-    <div class="legend"><span id="filled">0 days logged</span></div>
     <div class="setup" id="setup" hidden>
       <label>Trip starts <input type="date" id="start"></label>
       <label>Days <input type="number" id="len" min="1" max="60" value="21" inputmode="numeric"></label>
@@ -38,7 +37,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="ring" d="M14 50a36 36 0 0 1 72 0"/></defs></svg>
 
 <section class="wrap login" id="login" hidden>
-  <div class="trio" aria-hidden="true"><span class="g1"><img src="art/fish.svg?v=8" alt=""></span><span class="g4"><img src="art/koala.svg?v=8" alt=""></span><span class="g2"><img src="art/orchid.svg?v=8" alt=""></span></div>
+  <div class="trio" aria-hidden="true"><span class="g1"><img src="art/fish.svg?v=9" alt=""></span><span class="g4"><img src="art/koala.svg?v=9" alt=""></span><span class="g2"><img src="art/orchid.svg?v=9" alt=""></span></div>
   <h2>Sign in</h2>
   <p class="mut">Use the same email and password as Sloth-fitness. New here? Tap "Create account".</p>
   <form id="loginform">
@@ -68,7 +67,7 @@
 <section class="entry wrap" id="editor">
   <label class="drop" id="drop">
     <input type="file" id="files" accept="image/*" multiple>
-    <span class="ground"><img id="art" src="art/opera.svg?v=8" alt=""><span class="say">Add photos<small>Tap to pick a few. Best three or four is plenty.</small></span></span>
+    <span class="ground"><img id="art" src="art/opera.svg?v=9" alt=""><span class="say">Add photos<small>Tap to pick a few. Best three or four is plenty.</small></span></span>
   </label>
   <div class="thumbs" id="thumbs"></div>
   <p class="pmsg" id="pmsg" role="status"></p>
@@ -87,7 +86,7 @@
 </div>
 
 <section class="feed wrap" id="feedwrap" hidden>
-  <h2>The trip so far</h2>
+  <h2>The trip so far <span id="filled"></span></h2>
   <div id="feed"><p class="empty">Loading your days…</p></div>
   <p class="foot"><span id="who"></span> · <button class="link" id="setbtn">Trip dates</button> · <button class="link" id="out">Sign out</button></p>
 </section>
@@ -97,6 +96,6 @@
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

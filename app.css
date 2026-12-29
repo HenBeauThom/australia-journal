@@ -26,28 +26,31 @@ button{cursor:pointer}
 /* Ground and lettering colour of each day's stamp, in the same order as STAMPS in app.js. */
 .g0{--g:#3f6480;--t:#fffaf2}.g1{--g:var(--gum);--t:#fffaf2}.g2{--g:var(--hillgrove);--t:var(--gum)}.g3{--g:var(--banksia);--t:var(--gum)}.g4{--g:#666e22;--t:#fffaf2}.g5{--g:#a05d18;--t:#fffaf2}.g6{--g:#c3c765;--t:var(--gum)}
 
-header{background:var(--waratah);color:var(--macadamia);padding:calc(18px + env(safe-area-inset-top)) 0 0;position:relative;z-index:2;overflow:hidden}
-header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:radial-gradient(circle 4px at 50% 100%,var(--bg) 92%,#0000) bottom/14px 4px round no-repeat}
-header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spacing:.02em;text-transform:uppercase;text-align:center;line-height:1}
-.sub{margin:4px 0 2px;font-weight:600;text-align:center;font-size:15px}
-.scene{display:block;width:100%;max-width:520px;margin:0 auto -1px}
-.album{background:var(--gum);padding:8px 0 14px}
-/* The strip is an album page: empty slots until a day is logged, then its stamp is stuck in. */
-.strip{position:relative;display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:8px 16px 4px;scrollbar-width:none;overscroll-behavior-x:contain}
+/* The top of the page is plain and flat; perforated edges are kept for the logged days in the feed. */
+header{background:var(--waratah);color:var(--macadamia);position:relative;z-index:2;overflow:hidden}
+.hero{position:relative;padding-bottom:12px;padding-top:calc(20px + env(safe-area-inset-top));min-height:calc(136px + env(safe-area-inset-top))}
+.hero .wrap{position:relative;z-index:1}
+header h1{font-size:44px}
+.sub{margin:6px 0 0;font-weight:600;max-width:45%}
+.scene{position:absolute;right:0;bottom:0;display:block;width:100%;max-width:480px}
+.album{background:var(--bg);color:var(--ink);padding:8px 0 2px}
+/* A logged day is filled with its stamp's colour. */
+.strip{position:relative;display:flex;gap:2px;overflow-x:auto;margin:0 -16px;padding:4px 16px;scrollbar-width:none;overscroll-behavior-x:contain}
 .strip::-webkit-scrollbar{display:none}
-.strip button{flex:none;width:50px;height:62px;border:0;padding:5px;background:#46554e;color:var(--macadamia);-webkit-mask:var(--perf);mask:var(--perf);transition:transform .15s}
-.strip span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:100%;background:var(--gum);line-height:1}
-.strip small{font-size:12px;font-weight:600}
-.strip b{font:400 21px/1 var(--stamp)}
-.strip .done{background:var(--paper)}
-.strip .done span{background:var(--g);color:var(--t)}
-.strip .today:not(.done){background:var(--macadamia)}
-.strip [aria-current],.strip .today[aria-current]{background:var(--wattle);transform:translateY(-5px)}
-.strip [aria-current]:not(.done) span{background:var(--wattle);color:var(--gum)}
-.strip :focus-visible{outline:2px solid var(--waratah);outline-offset:-5px}
-.legend{font-size:13px;margin-top:2px;opacity:.9}
-.setup{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
-.setup input{background:var(--macadamia);color:var(--gum);color-scheme:light;border:0;border-radius:8px;padding:8px 10px;min-height:44px}
+.strip button{flex:none;width:50px;height:68px;border:0;border-radius:18px;padding:0;background:none}
+.strip span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:100%;line-height:1}
+.strip small{font-size:12px;font-weight:600;color:var(--soft)}
+.strip b{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font:400 18px/1 var(--display)}
+.strip .done b{background:var(--g);color:var(--t)}
+.strip .done.g1 b{box-shadow:inset 0 0 0 1.5px var(--line)}
+.strip .today b{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+.strip [aria-current]{background:var(--wattle)}
+.strip [aria-current] small{color:var(--gum)}
+.strip [aria-current]:not(.done) b{color:var(--gum)}
+.strip [aria-current] b{box-shadow:none}
+.strip :focus-visible{outline-offset:-3px}
+.setup{margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.setup input{background:var(--macadamia);color:var(--gum);color-scheme:light;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px}
 .setup label{display:flex;gap:6px;align-items:center}
 .setup input[type=number]{width:72px}
 
@@ -68,27 +71,26 @@ header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spac
 .which:focus-within{outline:3px solid var(--hillgrove)}
 .totoday{flex:none;border:0;border-radius:999px;background:var(--banksia);color:var(--gum);font-weight:800;font-size:14px;padding:0 14px;min-height:44px}
 /* Perforated paper. ::after is the paper, ::before the same shape a touch lower as its shadow. */
-.drop,.card,.trio span{position:relative;isolation:isolate}
-.drop::before,.drop::after,.card::before,.card::after,.trio span::before,.trio span::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper);-webkit-mask:var(--perf);mask:var(--perf)}
-.drop::before,.card::before,.trio span::before{background:#0000003d;transform:translate(1px,2px)}
-.drop{display:block;padding:10px;cursor:pointer}
+.card{position:relative;isolation:isolate}
+.card::before,.card::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper);-webkit-mask:var(--perf);mask:var(--perf)}
+.card::before{background:#0000003d;transform:translate(1px,2px)}
+.drop{position:relative;display:block;border-radius:22px;cursor:pointer}
 .ground{display:block;background:var(--g);color:var(--t)}
-.drop .ground{display:flex;align-items:center;gap:14px;padding-right:14px;overflow:hidden}
+.drop .ground{border-radius:22px;display:flex;align-items:center;gap:14px;padding-right:14px;overflow:hidden}
 .drop img{flex:none;width:46%;max-width:210px;aspect-ratio:4/3;object-fit:cover}
 .say{font:400 22px/1.2 var(--display)}
 .drop small{display:block;margin-top:4px;font:400 14px/1.35 Outfit,sans-serif}
 .drop:focus-within{outline:3px solid var(--hillgrove);outline-offset:2px}
 .trio{display:flex;gap:10px;margin-bottom:20px}
-.trio span{flex:1;padding:7px}
-.trio img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--g)}
-.trio span:nth-child(odd){transform:rotate(-2deg)}.trio span:nth-child(2){transform:rotate(1.5deg)}
+.trio span{flex:1}
+.trio img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--g);border-radius:20px}
 .drop input{position:absolute;width:1px;height:1px;opacity:0}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin-top:8px}
 .thumbs:empty{display:none}
-.thumbs div{position:relative;aspect-ratio:1;padding:6px;background:var(--paper);-webkit-mask:var(--perf);mask:var(--perf)}
+.thumbs div{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--line)}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 .thumbs button{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-weight:800;line-height:1}
-.thumbs .up{display:grid;place-items:center;font-size:13px;color:var(--gum);text-align:center}
+.thumbs .up{display:grid;place-items:center;font-size:13px;color:var(--ink);text-align:center}
 .pmsg{margin:8px 0 0;font-size:15px;font-weight:700;color:var(--accent)}
 .pmsg:empty{display:none}
 .f{display:block;margin-top:14px}
@@ -99,9 +101,8 @@ header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spac
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 @media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
 .score{display:flex;gap:6px}
-.score button{flex:1;min-height:52px;border:0;background:var(--paper);color:var(--gum);font:400 22px/1 var(--stamp);-webkit-mask:var(--perf);mask:var(--perf)}
-.score button:focus-visible{outline-offset:-6px}
-.score button[aria-pressed=true]{background:var(--wattle)}
+.score button{flex:1;min-height:50px;border:1.5px solid var(--line);border-radius:16px;background:var(--field);font:400 20px/1 var(--display)}
+.score button[aria-pressed=true]{background:var(--wattle);border-color:var(--wattle);color:var(--gum)}
 .actions{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
 .save{background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:0 26px;min-height:50px;font-weight:900;font-size:17px}
 .save:disabled{opacity:.5}
@@ -110,6 +111,7 @@ header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spac
 .autosave{margin:14px 0 0}
 
 .feed{padding-block:28px calc(40px + env(safe-area-inset-bottom))}
+.feed>h2 span{font:500 14px Outfit,sans-serif;color:var(--soft);margin-left:6px}
 .feed>h2{font-size:24px;margin-bottom:14px}
 /* A logged day: its stamp, then the words with the postmark. Stamps stay on cream paper in dark mode too. */
 .card{--soft:#56605a;--accent:var(--waratah);--dot:var(--olive);--line:#d9c8b6;color:var(--gum);padding:12px;margin-bottom:22px}
@@ -147,6 +149,5 @@ header h1{font-family:var(--stamp);font-size:clamp(40px,13.4vw,68px);letter-spac
 .lb button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#000;font-weight:900;font-size:20px}
 
 /* Castoro Titling has one weight; a hairline stroke brings it up to the weight of printed stamp lettering. */
-header h1,.aus,.val{-webkit-text-stroke:.022em currentColor}
-.strip b,.score button{-webkit-text-stroke:.02em currentColor}
+.aus,.val{-webkit-text-stroke:.022em currentColor}
 .val small{-webkit-text-stroke:0}

@@ -42,7 +42,7 @@ const dayNum = s => trip.start ? Math.round((parse(s) - parse(trip.start)) / 864
 const turn = (s, len) => { const n = dayNum(s); return (n && n > 0 ? n - 1 : parse(s).getDate()) % len; };   // which of a rotating list a day gets
 const question = s => QS[turn(s, QS.length)];
 const stampNo = s => turn(s, STAMPS.length);
-const artUrl = i => `art/${STAMPS[i][0]}.svg?v=8`;
+const artUrl = i => `art/${STAMPS[i][0]}.svg?v=9`;
 const firstName = () => { const u = auth.currentUser; return u ? (u.email || "").split("@")[0].split(/[._+]/)[0].replace(/^./, c => c.toUpperCase()) : ""; };
 
 /* ---------- signing in ---------- */
@@ -106,7 +106,7 @@ function drawStrip() {
   const logged = Object.keys(days).length;
   $("filled").textContent = logged + (logged === 1 ? " day" : " days") + " logged";
   const tn = dayNum(t);
-  $("sub").textContent = !trip.start ? "Set your start date below and you're ready to go." : tn < 1 ? `${1 - tn} ${1 - tn === 1 ? "day" : "days"} to go. Bags packed?` : tn > n ? "Home again. Here's the whole thing." : `Day ${tn} of ${n}. One line, a few photos, done.`;
+  $("sub").textContent = !trip.start ? "Set your start date below and you're ready to go." : tn < 1 ? `${1 - tn} ${1 - tn === 1 ? "day" : "days"} to go. Bags packed?` : tn > n ? "Home again. Here's the whole thing." : `Day ${tn} of ${n}`;
 }
 $("strip").addEventListener("click", e => { const d = e.target.closest("button")?.dataset.d; if (d && auth.currentUser) goTo(d); });
 
